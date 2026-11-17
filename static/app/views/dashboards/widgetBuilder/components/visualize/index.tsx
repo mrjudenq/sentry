@@ -4,7 +4,6 @@ import {arrayMove, SortableContext, verticalListSortingStrategy} from '@dnd-kit/
 import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {IconDelete} from '@sentry/icons/delete';
-import {IconHide} from '@sentry/icons/hide';
 import cloneDeep from 'lodash/cloneDeep';
 
 import {Button} from '@sentry/scraps/button';
@@ -781,7 +780,21 @@ export function Visualize({error, setError, traceMetricsVisualizeMode}: Visualiz
                         {activeId !== null && index === Number(activeId) ? null : (
                           <Stack gap="md" flex="1" minWidth="0">
                             <FieldRow>
-                              {rowLabel && <RowLabel label={rowLabel} />}
+                              {rowLabel && (
+                                <RowLabel
+                                  label={rowLabel}
+                                  disabled={disableTransactionWidget}
+                                  onToggle={
+                                    isReferencedByEquation
+                                      ? () =>
+                                          dispatch({
+                                            type: BuilderStateAction.DELETE_AGGREGATE,
+                                            payload: index,
+                                          })
+                                      : undefined
+                                  }
+                                />
+                              )}
                               {fields.length > 1 &&
                                 (state.displayType === DisplayType.BIG_NUMBER ||
                                   state.displayType === DisplayType.CATEGORICAL_BAR ||
@@ -1123,29 +1136,6 @@ export function Visualize({error, setError, traceMetricsVisualizeMode}: Visualiz
                                         transformations={fieldTransformations}
                                         onChange={setFieldTransformations}
                                       />
-                                    </Flex>
-                                  )}
-                                  {isReferencedByEquation && (
-                                    <Flex align="center" height={theme.form.md.height}>
-                                      <Tooltip
-                                        title={t(
-                                          'Hide this series from the chart. The equation keeps using it.'
-                                        )}
-                                      >
-                                        <Button
-                                          variant="transparent"
-                                          icon={<IconHide />}
-                                          size="zero"
-                                          disabled={disableTransactionWidget}
-                                          aria-label={t('Hide series')}
-                                          onClick={() => {
-                                            dispatch({
-                                              type: BuilderStateAction.DELETE_AGGREGATE,
-                                              payload: index,
-                                            });
-                                          }}
-                                        />
-                                      </Tooltip>
                                     </Flex>
                                   )}
                                   {(!isBigNumberWidget ||
