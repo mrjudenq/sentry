@@ -753,6 +753,53 @@ export function Visualize({error, setError, traceMetricsVisualizeMode}: Visualiz
                         ? (getTraceMetricFunctionParts(field)?.filter ?? '')
                         : undefined;
 
+                    const aliasInput = canHaveAlias ? (
+                      <LegendAliasInput
+                        name="alias"
+                        placeholder={t('Add Alias')}
+                        value={field.alias ?? ''}
+                        disabled={disableTransactionWidget}
+                        onChange={e => {
+                          const newFields = cloneDeep(fields);
+                          newFields[index]!.alias = e.target.value;
+                          dispatch(
+                            {
+                              type: updateAction,
+                              payload: newFields,
+                            },
+                            {debounceUrl: true}
+                          );
+                        }}
+                        onBlur={e => {
+                          const newFields = cloneDeep(fields);
+                          newFields[index]!.alias = e.target.value;
+                          dispatch({
+                            type: updateAction,
+                            payload: newFields,
+                          });
+                          trackAnalytics('dashboards_views.widget_builder.change', {
+                            builder_version: WidgetBuilderVersion.SLIDEOUT,
+                            field: 'visualize.legendAlias',
+                            from: source,
+                            new_widget: !isEditing,
+                            value: '',
+                            widget_type: state.dataset ?? '',
+                            organization,
+                          });
+                        }}
+                      />
+                    ) : null;
+
+                    // In the unified list the alias sits on the selector line, so
+                    // it lines up with the aggregate and metric instead of the
+                    // filter bar beneath them.
+                    const unifiedAliasInput =
+                      isUnifiedTraceMetrics && aliasInput ? (
+                        <Container flex="1" minWidth="0">
+                          {aliasInput}
+                        </Container>
+                      ) : null;
+
                     // Hidden equation rows render right above the first equation
                     // that uses them. They are not sortable items.
                     const hiddenRowElements =
@@ -862,22 +909,32 @@ export function Visualize({error, setError, traceMetricsVisualizeMode}: Visualiz
                                       }}
                                     />
                                   ) : isUnifiedTraceMetrics ? (
-                                    <TraceMetricEquationRow
-                                      equation={field.field}
-                                      referenceMap={unifiedRows?.referenceMap ?? {}}
-                                      disabled={disableTransactionWidget}
-                                      onUpdate={value => {
-                                        dispatch({
-                                          type: updateAction,
-                                          payload: fields.map((_field, i) =>
-                                            i === index
-                                              ? {..._field, field: value}
-                                              : _field
-                                          ),
-                                        });
-                                        setError?.({...error, queries: []});
-                                      }}
-                                    />
+                                    <Flex
+                                      gap="md"
+                                      align="center"
+                                      width="100%"
+                                      minWidth="0"
+                                    >
+                                      <Container flex="3" minWidth="0">
+                                        <TraceMetricEquationRow
+                                          equation={field.field}
+                                          referenceMap={unifiedRows?.referenceMap ?? {}}
+                                          disabled={disableTransactionWidget}
+                                          onUpdate={value => {
+                                            dispatch({
+                                              type: updateAction,
+                                              payload: fields.map((_field, i) =>
+                                                i === index
+                                                  ? {..._field, field: value}
+                                                  : _field
+                                              ),
+                                            });
+                                            setError?.({...error, queries: []});
+                                          }}
+                                        />
+                                      </Container>
+                                      {unifiedAliasInput}
+                                    </Flex>
                                   ) : (
                                     <StyledArithmeticInput
                                       name="arithmetic"
@@ -918,52 +975,67 @@ export function Visualize({error, setError, traceMetricsVisualizeMode}: Visualiz
                                   <Fragment>
                                     {state.dataset === WidgetType.TRACEMETRICS ? (
                                       <Fragment>
-                                        <MetricSelectRow
-                                          // Heat maps always count() the metric, so
-                                          // the aggregate function is locked (only the
-                                          // metric is selectable), mirroring Explore.
-                                          disabled={
-                                            disableTransactionWidget || isHeatmapWidget
-                                          }
-                                          field={field}
-                                          onFieldChange={
-                                            isUnifiedTraceMetrics
-                                              ? nextField =>
-                                                  updateUnifiedField(index, nextField)
-                                              : undefined
-                                          }
-                                          disabledAggregates={
-                                            isReferencedByEquation
-                                              ? RATE_AGGREGATES_IN_EQUATION_DISABLED
-                                              : undefined
-                                          }
-                                          fieldSelector={autoSelectFirstColumn =>
-                                            field.kind === FieldValueKind.FIELD ? (
-                                              <SelectRow
-                                                autoSelectFirstColumn={
-                                                  autoSelectFirstColumn
-                                                }
-                                                showAggregateSelector={false}
-                                                field={field}
-                                                index={index}
-                                                hasColumnParameter={hasColumnParameter}
-                                                columnOptions={columnOptions}
-                                                aggregateOptions={aggregateOptions}
-                                                stringFields={stringFields}
-                                                error={error}
-                                                setError={setError}
-                                                fields={fields}
-                                                source={source}
-                                                isEditing={isEditing}
-                                                fieldOptions={fieldOptions}
-                                                columnFilterMethod={columnFilterMethod}
-                                                aggregates={aggregates}
-                                                disabled={disableTransactionWidget}
-                                              />
-                                            ) : undefined
-                                          }
-                                          index={index}
-                                        />
+                                        <Flex
+                                          gap="md"
+                                          align="center"
+                                          width="100%"
+                                          minWidth="0"
+                                        >
+                                          <Container flex="3" minWidth="0">
+                                            <MetricSelectRow
+                                              // Heat maps always count() the metric, so
+                                              // the aggregate function is locked (only the
+                                              // metric is selectable), mirroring Explore.
+                                              disabled={
+                                                disableTransactionWidget ||
+                                                isHeatmapWidget
+                                              }
+                                              field={field}
+                                              onFieldChange={
+                                                isUnifiedTraceMetrics
+                                                  ? nextField =>
+                                                      updateUnifiedField(index, nextField)
+                                                  : undefined
+                                              }
+                                              disabledAggregates={
+                                                isReferencedByEquation
+                                                  ? RATE_AGGREGATES_IN_EQUATION_DISABLED
+                                                  : undefined
+                                              }
+                                              fieldSelector={autoSelectFirstColumn =>
+                                                field.kind === FieldValueKind.FIELD ? (
+                                                  <SelectRow
+                                                    autoSelectFirstColumn={
+                                                      autoSelectFirstColumn
+                                                    }
+                                                    showAggregateSelector={false}
+                                                    field={field}
+                                                    index={index}
+                                                    hasColumnParameter={
+                                                      hasColumnParameter
+                                                    }
+                                                    columnOptions={columnOptions}
+                                                    aggregateOptions={aggregateOptions}
+                                                    stringFields={stringFields}
+                                                    error={error}
+                                                    setError={setError}
+                                                    fields={fields}
+                                                    source={source}
+                                                    isEditing={isEditing}
+                                                    fieldOptions={fieldOptions}
+                                                    columnFilterMethod={
+                                                      columnFilterMethod
+                                                    }
+                                                    aggregates={aggregates}
+                                                    disabled={disableTransactionWidget}
+                                                  />
+                                                ) : undefined
+                                              }
+                                              index={index}
+                                            />
+                                          </Container>
+                                          {unifiedAliasInput}
+                                        </Flex>
                                         {unifiedRowFilter !== undefined && (
                                           <Container width="100%" minWidth="0">
                                             <MetricFilterBar
@@ -1083,45 +1155,7 @@ export function Visualize({error, setError, traceMetricsVisualizeMode}: Visualiz
                                   isHeatmapWidget
                                 }
                               >
-                                {canHaveAlias && (
-                                  <LegendAliasInput
-                                    name="alias"
-                                    placeholder={t('Add Alias')}
-                                    value={field.alias ?? ''}
-                                    disabled={disableTransactionWidget}
-                                    onChange={e => {
-                                      const newFields = cloneDeep(fields);
-                                      newFields[index]!.alias = e.target.value;
-                                      dispatch(
-                                        {
-                                          type: updateAction,
-                                          payload: newFields,
-                                        },
-                                        {debounceUrl: true}
-                                      );
-                                    }}
-                                    onBlur={e => {
-                                      const newFields = cloneDeep(fields);
-                                      newFields[index]!.alias = e.target.value;
-                                      dispatch({
-                                        type: updateAction,
-                                        payload: newFields,
-                                      });
-                                      trackAnalytics(
-                                        'dashboards_views.widget_builder.change',
-                                        {
-                                          builder_version: WidgetBuilderVersion.SLIDEOUT,
-                                          field: 'visualize.legendAlias',
-                                          from: source,
-                                          new_widget: !isEditing,
-                                          value: '',
-                                          widget_type: state.dataset ?? '',
-                                          organization,
-                                        }
-                                      );
-                                    }}
-                                  />
-                                )}
+                                {!isUnifiedTraceMetrics && aliasInput}
                                 <Flex
                                   direction={hasSeriesFilter ? 'column' : 'row'}
                                   gap="md"
