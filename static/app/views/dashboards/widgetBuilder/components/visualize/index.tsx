@@ -1308,7 +1308,7 @@ export function Visualize({error, setError, traceMetricsVisualizeMode}: Visualiz
                 (state.dataset !== WidgetType.TRACEMETRICS || isUnifiedTraceMetrics) && (
                   <AddButton
                     variant="link"
-                    disabled={disableTransactionWidget}
+                    disabled={disableTransactionWidget || hasMaxMetrics}
                     aria-label={t('Add Equation')}
                     onClick={() => {
                       dispatch({
