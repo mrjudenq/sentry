@@ -1,10 +1,16 @@
+import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
+import {IconHide} from '@sentry/icons/hide';
 
-import {Container, Flex} from '@sentry/scraps/layout';
+import {Button} from '@sentry/scraps/button';
+import {Container, Flex, Stack} from '@sentry/scraps/layout';
+import {Tooltip} from '@sentry/scraps/tooltip';
 
+import {t} from 'sentry/locale';
 import type {QueryFieldValue} from 'sentry/utils/discover/fields';
 import {
   FieldBar,
+  FieldExtras,
   FieldRow,
 } from 'sentry/views/dashboards/widgetBuilder/components/visualize/utils';
 import {
@@ -42,6 +48,7 @@ export function HiddenTraceMetricRow({
   onFieldChange,
   onShow,
 }: HiddenTraceMetricRowProps) {
+  const theme = useTheme();
   const traceMetric = extractTraceMetricFromColumn(row.field) ?? {name: '', type: ''};
   const filter = getTraceMetricFunctionParts(row.field)?.filter ?? '';
 
@@ -49,7 +56,7 @@ export function HiddenTraceMetricRow({
     <HiddenRow gap="xs" width="100%" data-test-id="hidden-metric-row">
       {indent && <DragHandleSpacer />}
       <FieldRow>
-        <RowLabel label={label} hidden disabled={disabled} onToggle={onShow} />
+        <RowLabel label={label} muted />
         <FieldBar>
           <MetricSelectRow
             disabled={!!disabled}
@@ -69,6 +76,24 @@ export function HiddenTraceMetricRow({
             />
           </Container>
         </FieldBar>
+        <FieldExtras compact>
+          <Stack gap="md" alignSelf="start">
+            {/* Keeps the show button on the filter bar line, like the hide button */}
+            <Container height={theme.form.md.height} />
+            <Flex align="center" height={theme.form.md.height}>
+              <Tooltip title={t('Click to show this series in the chart.')}>
+                <Button
+                  variant="transparent"
+                  icon={<IconHide />}
+                  size="zero"
+                  aria-label={t('Show series')}
+                  disabled={disabled}
+                  onClick={onShow}
+                />
+              </Tooltip>
+            </Flex>
+          </Stack>
+        </FieldExtras>
       </FieldRow>
     </HiddenRow>
   );

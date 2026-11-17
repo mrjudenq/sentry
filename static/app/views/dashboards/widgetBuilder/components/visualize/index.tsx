@@ -4,6 +4,7 @@ import {arrayMove, SortableContext, verticalListSortingStrategy} from '@dnd-kit/
 import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {IconDelete} from '@sentry/icons/delete';
+import {IconHide} from '@sentry/icons/hide';
 import cloneDeep from 'lodash/cloneDeep';
 
 import {Button} from '@sentry/scraps/button';
@@ -838,21 +839,7 @@ export function Visualize({error, setError, traceMetricsVisualizeMode}: Visualiz
                         {activeId !== null && index === Number(activeId) ? null : (
                           <Stack gap="md" flex="1" minWidth="0">
                             <FieldRow>
-                              {rowLabel && (
-                                <RowLabel
-                                  label={rowLabel}
-                                  disabled={disableTransactionWidget}
-                                  onToggle={
-                                    isReferencedByEquation
-                                      ? () =>
-                                          dispatch({
-                                            type: BuilderStateAction.DELETE_AGGREGATE,
-                                            payload: index,
-                                          })
-                                      : undefined
-                                  }
-                                />
-                              )}
+                              {rowLabel && <RowLabel label={rowLabel} />}
                               {fields.length > 1 &&
                                 (state.displayType === DisplayType.BIG_NUMBER ||
                                   state.displayType === DisplayType.CATEGORICAL_BAR ||
@@ -1175,71 +1162,96 @@ export function Visualize({error, setError, traceMetricsVisualizeMode}: Visualiz
                                 }
                               >
                                 {!isUnifiedTraceMetrics && aliasInput}
-                                <Flex
-                                  direction={hasSeriesFilter ? 'column' : 'row'}
-                                  gap="md"
-                                  alignSelf="start"
-                                >
-                                  {fieldTransformationDataset && (
-                                    <Flex align="center" height={theme.form.md.height}>
-                                      <AddTransformationButton
-                                        iconOnly
-                                        analyticsSource="dashboards"
-                                        traceItemDataset={fieldTransformationDataset}
-                                        transformations={fieldTransformations}
-                                        onChange={setFieldTransformations}
-                                      />
-                                    </Flex>
-                                  )}
-                                  {(!isBigNumberWidget ||
-                                    enableEquations ||
-                                    (isBigNumberWidget && fields.length > 1)) && (
+                                <Stack gap="md" alignSelf="start">
+                                  <Flex
+                                    direction={hasSeriesFilter ? 'column' : 'row'}
+                                    gap="md"
+                                  >
+                                    {fieldTransformationDataset && (
+                                      <Flex align="center" height={theme.form.md.height}>
+                                        <AddTransformationButton
+                                          iconOnly
+                                          analyticsSource="dashboards"
+                                          traceItemDataset={fieldTransformationDataset}
+                                          transformations={fieldTransformations}
+                                          onChange={setFieldTransformations}
+                                        />
+                                      </Flex>
+                                    )}
+                                    {(!isBigNumberWidget ||
+                                      enableEquations ||
+                                      (isBigNumberWidget && fields.length > 1)) && (
+                                      <Flex align="center" height={theme.form.md.height}>
+                                        <Tooltip
+                                          title={t(
+                                            'This series is used in an equation. Hide it instead of deleting it.'
+                                          )}
+                                          disabled={!isReferencedByEquation}
+                                        >
+                                          <Button
+                                            variant="transparent"
+                                            icon={<IconDelete />}
+                                            size="zero"
+                                            disabled={
+                                              fields.length <= 1 ||
+                                              !canDelete ||
+                                              isOnlyFieldOrAggregate ||
+                                              isReferencedByEquation
+                                            }
+                                            onClick={() => {
+                                              dispatch({
+                                                type: BuilderStateAction.DELETE_AGGREGATE,
+                                                payload: index,
+                                              });
+
+                                              trackAnalytics(
+                                                'dashboards_views.widget_builder.change',
+                                                {
+                                                  builder_version:
+                                                    WidgetBuilderVersion.SLIDEOUT,
+                                                  field:
+                                                    field.kind === FieldValueKind.EQUATION
+                                                      ? 'visualize.deleteEquation'
+                                                      : 'visualize.deleteField',
+                                                  from: source,
+                                                  new_widget: !isEditing,
+                                                  value: '',
+                                                  widget_type: state.dataset ?? '',
+                                                  organization,
+                                                }
+                                              );
+                                            }}
+                                            aria-label={t('Remove field')}
+                                          />
+                                        </Tooltip>
+                                      </Flex>
+                                    )}
+                                  </Flex>
+                                  {isUnifiedTraceMetrics && isReferencedByEquation && (
+                                    // Sits on the filter bar line, under the delete button.
                                     <Flex align="center" height={theme.form.md.height}>
                                       <Tooltip
                                         title={t(
-                                          'This series is used in an equation. Hide it instead of deleting it.'
+                                          'Click to hide this series from the chart.'
                                         )}
-                                        disabled={!isReferencedByEquation}
                                       >
                                         <Button
                                           variant="transparent"
-                                          icon={<IconDelete />}
+                                          icon={<IconHide />}
                                           size="zero"
-                                          disabled={
-                                            fields.length <= 1 ||
-                                            !canDelete ||
-                                            isOnlyFieldOrAggregate ||
-                                            isReferencedByEquation
-                                          }
+                                          disabled={disableTransactionWidget}
+                                          aria-label={t('Hide series')}
                                           onClick={() => {
                                             dispatch({
                                               type: BuilderStateAction.DELETE_AGGREGATE,
                                               payload: index,
                                             });
-
-                                            trackAnalytics(
-                                              'dashboards_views.widget_builder.change',
-                                              {
-                                                builder_version:
-                                                  WidgetBuilderVersion.SLIDEOUT,
-                                                field:
-                                                  field.kind === FieldValueKind.EQUATION
-                                                    ? 'visualize.deleteEquation'
-                                                    : 'visualize.deleteField',
-                                                from: source,
-                                                new_widget: !isEditing,
-                                                value: '',
-                                                widget_type: state.dataset ?? '',
-                                                organization,
-                                              }
-                                            );
                                           }}
-                                          aria-label={t('Remove field')}
                                         />
                                       </Tooltip>
                                     </Flex>
                                   )}
-                                </Flex>
+                                </Stack>
                               </FieldExtras>
                             </FieldRow>
                             {fieldTransformationDataset &&
