@@ -2963,6 +2963,20 @@ describe('Visualize', () => {
       expect(screen.getByRole('button', {name: 'Add Equation'})).toBeInTheDocument();
     });
 
+    it('adds a metric row after an equation instead of copying the equation', async () => {
+      const {router} = renderUnified([SUM_ALPHA, `equation|${SUM_ALPHA} * 2`]);
+
+      await userEvent.click(await screen.findByRole('button', {name: 'Add Series'}));
+
+      await waitFor(() => {
+        expect(decodeList(router.location.query.yAxis)).toEqual([
+          SUM_ALPHA,
+          `equation|${SUM_ALPHA} * 2`,
+          SUM_ALPHA,
+        ]);
+      });
+    });
+
     it('disables adding series and equations at the metric cap', async () => {
       const aggregates = Array.from({length: MAX_METRICS_ALLOWED - 1}, (_, i) =>
         i % 2 === 0 ? SUM_ALPHA : SUM_BETA

@@ -1277,13 +1277,17 @@ export function Visualize({error, setError, traceMetricsVisualizeMode}: Visualiz
                       : t('Add Column')
                 }
                 onClick={() => {
+                  // Trace metrics rows start as a copy of the last metric row so
+                  // the new row has a metric selected. Equation rows are skipped.
+                  const lastMetricField =
+                    state.dataset === WidgetType.TRACEMETRICS
+                      ? fields?.findLast(f => f.kind === FieldValueKind.FUNCTION)
+                      : undefined;
                   dispatch({
                     type: updateAction,
                     payload: [
                       ...(fields ?? []),
-                      state.dataset === WidgetType.TRACEMETRICS && fields?.length
-                        ? cloneDeep(fields?.[fields.length - 1]!)
-                        : cloneDeep(defaultField),
+                      cloneDeep(lastMetricField ?? defaultField),
                     ],
                   });
 
