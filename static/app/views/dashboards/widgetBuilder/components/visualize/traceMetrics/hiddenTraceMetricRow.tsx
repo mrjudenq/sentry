@@ -3,7 +3,7 @@ import styled from '@emotion/styled';
 import {IconHide} from '@sentry/icons/hide';
 
 import {Button} from '@sentry/scraps/button';
-import {Flex} from '@sentry/scraps/layout';
+import {Container, Flex} from '@sentry/scraps/layout';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {t} from 'sentry/locale';
@@ -18,10 +18,10 @@ import {
   extractTraceMetricFromColumn,
   getTraceMetricFunctionParts,
 } from 'sentry/views/dashboards/widgetBuilder/utils/buildTraceMetricAggregate';
+import {MetricFilterBar} from 'sentry/views/explore/metrics/metricToolbar/filter';
 
 import {MetricSelectRow} from './metricSelectRow';
 import {RowLabel} from './rowLabel';
-import {TraceMetricRowFilter} from './traceMetricRowFilter';
 import type {HiddenTraceMetricRow as HiddenTraceMetricRowData} from './unifiedEquations';
 
 interface HiddenTraceMetricRowProps {
@@ -64,14 +64,17 @@ export function HiddenTraceMetricRow({
             index={-1}
             onFieldChange={onFieldChange}
           />
-          <TraceMetricRowFilter
-            traceMetric={traceMetric}
-            initialQuery={filter}
-            disabled={disabled}
-            onSearch={nextFilter =>
-              onFieldChange(applyTraceMetricAggregateFilter(row.field, nextFilter))
-            }
-          />
+          <Container width="100%" minWidth="0">
+            <MetricFilterBar
+              traceMetric={traceMetric}
+              query={filter}
+              disabled={disabled}
+              portalTarget={document.body}
+              onSearch={nextFilter =>
+                onFieldChange(applyTraceMetricAggregateFilter(row.field, nextFilter))
+              }
+            />
+          </Container>
         </FieldBar>
         <FieldExtras compact>
           <Flex align="center" height={theme.form.md.height}>

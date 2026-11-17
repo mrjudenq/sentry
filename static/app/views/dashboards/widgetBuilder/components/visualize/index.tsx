@@ -57,6 +57,7 @@ import {
   HiddenTraceMetricSearchFields,
   RATE_AGGREGATES,
 } from 'sentry/views/explore/metrics/constants';
+import {MetricFilterBar} from 'sentry/views/explore/metrics/metricToolbar/filter';
 import {MAX_METRICS_ALLOWED} from 'sentry/views/explore/metrics/multiMetricsQueryParams';
 import {TraceItemDataset} from 'sentry/views/explore/types';
 import {
@@ -69,7 +70,6 @@ import {MetricSelectRow} from './traceMetrics/metricSelectRow';
 import {MetricsEquationVisualize} from './traceMetrics/metricsEquationVisualize';
 import {RowLabel} from './traceMetrics/rowLabel';
 import {TraceMetricEquationRow} from './traceMetrics/traceMetricEquationRow';
-import {TraceMetricRowFilter} from './traceMetrics/traceMetricRowFilter';
 import {
   getUnifiedTraceMetricRows,
   isAggregateReferenced,
@@ -952,25 +952,28 @@ export function Visualize({error, setError, traceMetricsVisualizeMode}: Visualiz
                                           index={index}
                                         />
                                         {unifiedRowFilter !== undefined && (
-                                          <TraceMetricRowFilter
-                                            traceMetric={
-                                              extractTraceMetricFromColumn(field) ?? {
-                                                name: '',
-                                                type: '',
+                                          <Container width="100%" minWidth="0">
+                                            <MetricFilterBar
+                                              traceMetric={
+                                                extractTraceMetricFromColumn(field) ?? {
+                                                  name: '',
+                                                  type: '',
+                                                }
                                               }
-                                            }
-                                            initialQuery={unifiedRowFilter}
-                                            disabled={disableTransactionWidget}
-                                            onSearch={filter =>
-                                              updateUnifiedField(
-                                                index,
-                                                applyTraceMetricAggregateFilter(
-                                                  field,
-                                                  filter
+                                              query={unifiedRowFilter}
+                                              disabled={disableTransactionWidget}
+                                              portalTarget={document.body}
+                                              onSearch={filter =>
+                                                updateUnifiedField(
+                                                  index,
+                                                  applyTraceMetricAggregateFilter(
+                                                    field,
+                                                    filter
+                                                  )
                                                 )
-                                              )
-                                            }
-                                          />
+                                              }
+                                            />
+                                          </Container>
                                         )}
                                       </Fragment>
                                     ) : (
