@@ -18,6 +18,7 @@ import {FieldGroup} from 'sentry/components/forms/fieldGroup';
 import {t, tct} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {WidgetBuilderVersion} from 'sentry/utils/analytics/dashboardsAnalyticsEvents';
+import {defined} from 'sentry/utils/defined';
 import {generateFieldAsString, type QueryFieldValue} from 'sentry/utils/discover/fields';
 import {classifyTagKey, prettifyTagKey} from 'sentry/utils/fields';
 import {useCustomMeasurements} from 'sentry/utils/useCustomMeasurements';
@@ -511,6 +512,16 @@ export function Visualize({error, setError, traceMetricsVisualizeMode}: Visualiz
   );
 
   // Replaces one visible row and rewrites any equation that referenced it.
+  // A new row defaults to the first metric in the list. Skip metrics that only
+  // live inside an equation so adding a row does not look like it revealed one.
+  const hiddenRowMetrics = useMemo(
+    () =>
+      unifiedRows?.hiddenRows
+        .map(row => extractTraceMetricFromColumn(row.field))
+        .filter(defined) ?? [],
+    [unifiedRows]
+  );
+
   const updateUnifiedField = (index: number, nextField: QueryFieldValue) => {
     const currentFields = fields ?? [];
     const previousField = currentFields[index];
@@ -1000,6 +1011,11 @@ export function Visualize({error, setError, traceMetricsVisualizeMode}: Visualiz
                                               disabledAggregates={
                                                 isReferencedByEquation
                                                   ? RATE_AGGREGATES_IN_EQUATION_DISABLED
+                                                  : undefined
+                                              }
+                                              excludeDefaultMetrics={
+                                                isUnifiedTraceMetrics
+                                                  ? hiddenRowMetrics
                                                   : undefined
                                               }
                                               fieldSelector={autoSelectFirstColumn =>

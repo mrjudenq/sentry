@@ -2977,6 +2977,22 @@ describe('Visualize', () => {
       });
     });
 
+    it('does not default a new row to a hidden metric', async () => {
+      const {router} = renderUnified([`equation|${SUM_ALPHA} * 2`]);
+      expect(await screen.findByTestId('hidden-metric-row')).toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole('button', {name: 'Add Series'}));
+
+      // alpha_metric is first in the list but only lives in the equation
+      await waitFor(() => {
+        expect(decodeList(router.location.query.yAxis)).toEqual([
+          `equation|${SUM_ALPHA} * 2`,
+          SUM_BETA,
+        ]);
+      });
+      expect(screen.getByTestId('hidden-metric-row')).toBeInTheDocument();
+    });
+
     it('disables adding series and equations at the metric cap', async () => {
       const aggregates = Array.from({length: MAX_METRICS_ALLOWED - 1}, (_, i) =>
         i % 2 === 0 ? SUM_ALPHA : SUM_BETA
