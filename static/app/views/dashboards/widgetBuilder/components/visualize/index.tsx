@@ -1148,11 +1148,14 @@ export function Visualize({error, setError, traceMetricsVisualizeMode}: Visualiz
                                 )}
                               </FieldBar>
                               <FieldExtras
+                                // The unified list keeps the alias on the field
+                                // bar, so the extras only hold the buttons.
                                 compact={
                                   isTimeSeriesWidget ||
                                   isBigNumberWidget ||
                                   isCategoricalBarWidget ||
-                                  isHeatmapWidget
+                                  isHeatmapWidget ||
+                                  isUnifiedTraceMetrics
                                 }
                               >
                                 {!isUnifiedTraceMetrics && aliasInput}
