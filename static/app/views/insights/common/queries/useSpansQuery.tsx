@@ -82,7 +82,6 @@ function toWrappedDiscoverQueryProps<T>({
 
 type WrappedDiscoverQueryProps<T> = {
   eventView: EventView;
-  additionalQueryKey?: string[];
   allowAggregateConditions?: boolean;
   caseInsensitive?: CaseInsensitive;
   cursor?: string;
@@ -115,7 +114,6 @@ function useWrappedDiscoverQueryBase<T>({
   disableAggregateExtrapolation,
   samplingMode,
   pageFiltersReady,
-  additionalQueryKey,
   refetchInterval,
   caseInsensitive,
   logQuery,
@@ -178,7 +176,6 @@ function useWrappedDiscoverQueryBase<T>({
       retry: shouldRetryHandler,
       retryDelay: getRetryDelay,
       staleTime: staleTime ?? getStaleTimeForEventView(eventView),
-      additionalQueryKey,
       refetchInterval,
       placeholderData: keepPreviousData ? keepPreviousDataFn : undefined,
     },
