@@ -56,14 +56,22 @@ export function HiddenTraceMetricRow({
     <HiddenRow gap="xs" width="100%" data-test-id="hidden-metric-row">
       {indent && <DragHandleSpacer />}
       <FieldRow>
-        <RowLabel label={label} muted />
         <FieldBar>
-          <MetricSelectRow
-            disabled={!!disabled}
-            field={row.field}
-            index={-1}
-            onFieldChange={onFieldChange}
-          />
+          <Flex gap="md" align="center" width="100%" minWidth="0">
+            <Flex flex="3" gap="md" align="center" minWidth="0">
+              <RowLabel label={label} muted />
+              <Container flex="1" minWidth="0">
+                <MetricSelectRow
+                  disabled={!!disabled}
+                  field={row.field}
+                  index={-1}
+                  onFieldChange={onFieldChange}
+                />
+              </Container>
+            </Flex>
+            {/* Matches the alias slot on visible rows so the selectors line up */}
+            <Container flex="1" minWidth="0" />
+          </Flex>
           <Container width="100%" minWidth="0">
             <MetricFilterBar
               traceMetric={traceMetric}
