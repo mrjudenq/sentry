@@ -1,10 +1,16 @@
+import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
+import {IconDelete} from '@sentry/icons/delete';
 
+import {Button} from '@sentry/scraps/button';
 import {Container, Flex} from '@sentry/scraps/layout';
+import {Tooltip} from '@sentry/scraps/tooltip';
 
+import {t} from 'sentry/locale';
 import type {QueryFieldValue} from 'sentry/utils/discover/fields';
 import {
   FieldBar,
+  FieldExtras,
   FieldRow,
 } from 'sentry/views/dashboards/widgetBuilder/components/visualize/utils';
 import {
@@ -42,6 +48,7 @@ export function HiddenTraceMetricRow({
   onFieldChange,
   onShow,
 }: HiddenTraceMetricRowProps) {
+  const theme = useTheme();
   const traceMetric = extractTraceMetricFromColumn(row.field) ?? {name: '', type: ''};
   const filter = getTraceMetricFunctionParts(row.field)?.filter ?? '';
 
@@ -51,19 +58,15 @@ export function HiddenTraceMetricRow({
       <FieldRow>
         <FieldBar>
           <Flex gap="md" align="center" width="100%" minWidth="0">
-            <Flex flex="3" gap="md" align="center" minWidth="0">
-              <RowLabel label={label} hidden disabled={disabled} onToggle={onShow} />
-              <Container flex="1" minWidth="0">
-                <MetricSelectRow
-                  disabled={!!disabled}
-                  field={row.field}
-                  index={-1}
-                  onFieldChange={onFieldChange}
-                />
-              </Container>
-            </Flex>
-            {/* Matches the alias slot on visible rows so the selectors line up */}
-            <Container flex="1" minWidth="0" />
+            <RowLabel label={label} hidden disabled={disabled} onToggle={onShow} />
+            <Container flex="1" minWidth="0">
+              <MetricSelectRow
+                disabled={!!disabled}
+                field={row.field}
+                index={-1}
+                onFieldChange={onFieldChange}
+              />
+            </Container>
           </Flex>
           <Container width="100%" minWidth="0">
             <MetricFilterBar
@@ -77,6 +80,23 @@ export function HiddenTraceMetricRow({
             />
           </Container>
         </FieldBar>
+        <FieldExtras compact>
+          <Flex align="center" height={theme.form.md.height} alignSelf="start">
+            <Tooltip
+              title={t(
+                'This series is only used in an equation. Remove it from the equation to delete it.'
+              )}
+            >
+              <Button
+                variant="transparent"
+                icon={<IconDelete />}
+                size="zero"
+                disabled
+                aria-label={t('Remove field')}
+              />
+            </Tooltip>
+          </Flex>
+        </FieldExtras>
       </FieldRow>
     </HiddenRow>
   );

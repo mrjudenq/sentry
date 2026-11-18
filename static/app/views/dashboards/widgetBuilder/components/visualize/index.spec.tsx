@@ -3079,6 +3079,21 @@ describe('Visualize', () => {
       });
     });
 
+    it('explains why a hidden series cannot be deleted', async () => {
+      renderUnified([`equation|${SUM_BETA} * 2`]);
+
+      const hiddenRow = await screen.findByTestId('hidden-metric-row');
+      const removeButton = within(hiddenRow).getByRole('button', {name: 'Remove field'});
+      expect(removeButton).toHaveAttribute('aria-disabled', 'true');
+
+      await userEvent.hover(removeButton);
+      expect(
+        await screen.findByText(
+          'This series is only used in an equation. Remove it from the equation to delete it.'
+        )
+      ).toBeInTheDocument();
+    });
+
     it('shows a hidden series again', async () => {
       const {router} = renderUnified([`equation|${SUM_BETA} * 2`]);
 
