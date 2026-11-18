@@ -4,7 +4,6 @@ import {arrayMove, SortableContext, verticalListSortingStrategy} from '@dnd-kit/
 import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {IconDelete} from '@sentry/icons/delete';
-import {IconHide} from '@sentry/icons/hide';
 import cloneDeep from 'lodash/cloneDeep';
 
 import {Button} from '@sentry/scraps/button';
@@ -760,6 +759,24 @@ export function Visualize({error, setError, traceMetricsVisualizeMode}: Visualiz
                     const isReferencedByEquation =
                       unifiedRows !== null &&
                       isAggregateReferenced(unifiedRows.referencedKeys, field);
+                    // Rows an equation uses can be hidden from the chart; their letter
+                    // doubles as the toggle.
+                    const unifiedRowLabel = rowLabel ? (
+                      <RowLabel
+                        label={rowLabel}
+                        disabled={disableTransactionWidget}
+                        onToggle={
+                          isReferencedByEquation
+                            ? () => {
+                                dispatch({
+                                  type: BuilderStateAction.DELETE_AGGREGATE,
+                                  payload: index,
+                                });
+                              }
+                            : undefined
+                        }
+                      />
+                    ) : null;
                     const unifiedRowFilter =
                       isUnifiedTraceMetrics && field.kind === FieldValueKind.FUNCTION
                         ? (getTraceMetricFunctionParts(field)?.filter ?? '')
@@ -913,7 +930,7 @@ export function Visualize({error, setError, traceMetricsVisualizeMode}: Visualiz
                                       minWidth="0"
                                     >
                                       <Flex flex="3" gap="md" align="center" minWidth="0">
-                                        {rowLabel && <RowLabel label={rowLabel} />}
+                                        {rowLabel && unifiedRowLabel}
                                         <Container flex="1" minWidth="0">
                                           <TraceMetricEquationRow
                                             equation={field.field}
@@ -987,7 +1004,7 @@ export function Visualize({error, setError, traceMetricsVisualizeMode}: Visualiz
                                             align="center"
                                             minWidth="0"
                                           >
-                                            {rowLabel && <RowLabel label={rowLabel} />}
+                                            {rowLabel && unifiedRowLabel}
                                             <Container flex="1" minWidth="0">
                                               <MetricSelectRow
                                                 // Heat maps always count() the metric, so
@@ -1240,30 +1257,6 @@ export function Visualize({error, setError, traceMetricsVisualizeMode}: Visualiz
                                       </Flex>
                                     )}
                                   </Flex>
-                                  {isUnifiedTraceMetrics && isReferencedByEquation && (
-                                    // Sits on the filter bar line, under the delete button.
-                                    <Flex align="center" height={theme.form.md.height}>
-                                      <Tooltip
-                                        title={t(
-                                          'Click to hide this series from the chart.'
-                                        )}
-                                      >
-                                        <Button
-                                          variant="transparent"
-                                          icon={<IconHide />}
-                                          size="zero"
-                                          disabled={disableTransactionWidget}
-                                          aria-label={t('Hide series')}
-                                          onClick={() => {
-                                            dispatch({
-                                              type: BuilderStateAction.DELETE_AGGREGATE,
-                                              payload: index,
-                                            });
-                                          }}
-                                        />
-                                      </Tooltip>
-                                    </Flex>
-                                  )}
                                 </Stack>
                               </FieldExtras>
                             </FieldRow>

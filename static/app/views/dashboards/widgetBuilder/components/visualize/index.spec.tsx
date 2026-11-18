@@ -2950,15 +2950,15 @@ describe('Visualize', () => {
     it('lists aggregates and equations together without the mode toggle', async () => {
       renderUnified([SUM_ALPHA, `equation|${SUM_ALPHA} / ${SUM_BETA}`]);
 
-      expect(await screen.findByLabelText('Row A')).toBeInTheDocument();
+      // alpha_metric is used by the equation, so its letter doubles as the hide toggle
+      expect(
+        await screen.findByRole('button', {name: 'Hide series A'})
+      ).toBeInTheDocument();
       expect(screen.queryByRole('radio', {name: 'Equation'})).not.toBeInTheDocument();
-      // alpha_metric is used by the equation, so it can be hidden
-      expect(screen.getByRole('button', {name: 'Hide series'})).toBeInTheDocument();
 
       // beta_metric only lives inside the equation, so it shows as a hidden row
       expect(screen.getByTestId('hidden-metric-row')).toBeInTheDocument();
-      expect(screen.getByLabelText('Row B')).toBeInTheDocument();
-      expect(screen.getByRole('button', {name: 'Show series'})).toBeInTheDocument();
+      expect(screen.getByRole('button', {name: 'Show series B'})).toBeInTheDocument();
       expect(screen.getByLabelText('Row ƒ1')).toBeInTheDocument();
       expect(screen.getByRole('button', {name: 'Add Equation'})).toBeInTheDocument();
     });
@@ -3026,14 +3026,16 @@ describe('Visualize', () => {
 
     it('hides a series an equation uses instead of deleting it', async () => {
       const {router} = renderUnified([SUM_ALPHA, SUM_BETA, `equation|${SUM_ALPHA} * 2`]);
-      await screen.findByLabelText('Row A');
+      const hideToggle = await screen.findByRole('button', {name: 'Hide series A'});
+      // beta_metric is not in the equation, so its letter is plain
+      expect(screen.getByLabelText('Row B')).toBeInTheDocument();
 
       const removeButtons = screen.getAllByRole('button', {name: 'Remove field'});
       expect(removeButtons[0]).toBeDisabled();
       expect(removeButtons[1]).toBeEnabled();
 
       // Only alpha_metric is used by the equation, so only it gets a hide button
-      await userEvent.click(screen.getByRole('button', {name: 'Hide series'}));
+      await userEvent.click(hideToggle);
 
       await waitFor(() => {
         expect(decodeList(router.location.query.yAxis)).toEqual([
@@ -3048,7 +3050,7 @@ describe('Visualize', () => {
     it('shows a hidden series again', async () => {
       const {router} = renderUnified([`equation|${SUM_BETA} * 2`]);
 
-      await userEvent.click(await screen.findByRole('button', {name: 'Show series'}));
+      await userEvent.click(await screen.findByRole('button', {name: 'Show series A'}));
 
       await waitFor(() => {
         expect(decodeList(router.location.query.yAxis)).toEqual([
