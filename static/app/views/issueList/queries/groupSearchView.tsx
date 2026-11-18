@@ -16,7 +16,7 @@ export function groupSearchViewApiOptions({
     ...apiOptions.as<GroupSearchView>()(
       '/organizations/$organizationIdOrSlug/group-search-views/$viewId/',
       {
-        path: {organizationIdOrSlug: orgSlug, viewId: id},
+        path: {organizationIdOrSlug: orgSlug, viewId: String(id)},
         staleTime: 30_000,
       }
     ),
