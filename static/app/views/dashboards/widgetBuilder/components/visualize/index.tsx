@@ -3,7 +3,6 @@ import {closestCenter, DndContext, DragOverlay} from '@dnd-kit/core';
 import {arrayMove, SortableContext, verticalListSortingStrategy} from '@dnd-kit/sortable';
 import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
-import {IconDelete} from '@sentry/icons/delete';
 import cloneDeep from 'lodash/cloneDeep';
 
 import {Button} from '@sentry/scraps/button';
@@ -11,7 +10,6 @@ import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {Radio} from '@sentry/scraps/radio';
 import {SegmentedControl} from '@sentry/scraps/segmentedControl';
 import type {SelectValue} from '@sentry/scraps/select';
-import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {RadioLineItem} from 'sentry/components/forms/controls/radioGroup';
 import {FieldGroup} from 'sentry/components/forms/fieldGroup';
@@ -90,6 +88,7 @@ import {
   FieldBar,
   FieldRow,
   FieldExtras,
+  DeleteFieldButton,
   StyledArithmeticInput,
 } from './utils';
 import {VisualizeGhostField} from './visualizeGhostField';
@@ -927,46 +926,40 @@ export function Visualize({error, setError, traceMetricsVisualizeMode}: Visualiz
                     const deleteButton = (!isBigNumberWidget ||
                       enableEquations ||
                       (isBigNumberWidget && fields.length > 1)) && (
-                      <Flex align="center" height={theme.form.md.height}>
-                        <Tooltip
-                          title={t(
-                            'This series is used in an equation. Hide it instead of deleting it.'
-                          )}
-                          disabled={!isReferencedByEquation}
-                        >
-                          <Button
-                            variant="transparent"
-                            icon={<IconDelete />}
-                            size="zero"
-                            disabled={
-                              fields.length <= 1 ||
-                              !canDelete ||
-                              isOnlyFieldOrAggregate ||
-                              isReferencedByEquation
-                            }
-                            onClick={() => {
-                              dispatch({
-                                type: BuilderStateAction.DELETE_AGGREGATE,
-                                payload: index,
-                              });
+                      <DeleteFieldButton
+                        disabled={
+                          fields.length <= 1 ||
+                          !canDelete ||
+                          isOnlyFieldOrAggregate ||
+                          isReferencedByEquation
+                        }
+                        disabledReason={
+                          isReferencedByEquation
+                            ? t(
+                                'This series is used in an equation. Hide it instead of deleting it.'
+                              )
+                            : undefined
+                        }
+                        onClick={() => {
+                          dispatch({
+                            type: BuilderStateAction.DELETE_AGGREGATE,
+                            payload: index,
+                          });
 
-                              trackAnalytics('dashboards_views.widget_builder.change', {
-                                builder_version: WidgetBuilderVersion.SLIDEOUT,
-                                field:
-                                  field.kind === FieldValueKind.EQUATION
-                                    ? 'visualize.deleteEquation'
-                                    : 'visualize.deleteField',
-                                from: source,
-                                new_widget: !isEditing,
-                                value: '',
-                                widget_type: state.dataset ?? '',
-                                organization,
-                              });
-                            }}
-                            aria-label={t('Remove field')}
-                          />
-                        </Tooltip>
-                      </Flex>
+                          trackAnalytics('dashboards_views.widget_builder.change', {
+                            builder_version: WidgetBuilderVersion.SLIDEOUT,
+                            field:
+                              field.kind === FieldValueKind.EQUATION
+                                ? 'visualize.deleteEquation'
+                                : 'visualize.deleteField',
+                            from: source,
+                            new_widget: !isEditing,
+                            value: '',
+                            widget_type: state.dataset ?? '',
+                            organization,
+                          });
+                        }}
+                      />
                     );
 
                     // The unified list renders one shared row for aggregates,

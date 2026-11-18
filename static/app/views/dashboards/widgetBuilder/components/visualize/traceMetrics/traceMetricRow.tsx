@@ -1,15 +1,12 @@
 import type {ReactNode} from 'react';
-import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
-import {IconDelete} from '@sentry/icons/delete';
 
-import {Button} from '@sentry/scraps/button';
 import {Container, Flex} from '@sentry/scraps/layout';
-import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {t} from 'sentry/locale';
 import type {QueryFieldValue} from 'sentry/utils/discover/fields';
 import {
+  DeleteFieldButton,
   FieldBar,
   FieldExtras,
   FieldRow,
@@ -129,8 +126,6 @@ export function HiddenTraceMetricRow({
   onFieldChange,
   onShow,
 }: HiddenTraceMetricRowProps) {
-  const theme = useTheme();
-
   return (
     <HiddenRow gap="xs" width="100%" data-test-id="hidden-metric-row">
       {indent && <DragHandleSpacer />}
@@ -144,21 +139,12 @@ export function HiddenTraceMetricRow({
             onFieldChange(applyTraceMetricAggregateFilter(row.field, nextFilter)),
         }}
         extras={
-          <Flex align="center" height={theme.form.md.height}>
-            <Tooltip
-              title={t(
-                'This series is only used in an equation. Remove it from the equation to delete it.'
-              )}
-            >
-              <Button
-                variant="transparent"
-                icon={<IconDelete />}
-                size="zero"
-                disabled
-                aria-label={t('Remove field')}
-              />
-            </Tooltip>
-          </Flex>
+          <DeleteFieldButton
+            disabled
+            disabledReason={t(
+              'This series is only used in an equation. Remove it from the equation to delete it.'
+            )}
+          />
         }
       >
         <MetricSelectRow
