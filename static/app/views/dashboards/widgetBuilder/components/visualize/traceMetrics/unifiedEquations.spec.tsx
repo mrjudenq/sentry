@@ -1,6 +1,7 @@
 import type {Column} from 'sentry/utils/discover/fields';
 
 import {
+  getAggregateKey,
   getEquationAggregates,
   getUnifiedTraceMetricRows,
   isAggregateReferenced,
@@ -64,6 +65,33 @@ describe('unifiedEquations', () => {
         B: SUM_BAR,
         C: SUM_BAZ_FILTERED,
       });
+    });
+
+    it('keeps a hidden row at its remembered position', () => {
+      // foo was row A and then hidden, so it stays first and bar stays B
+      const fields = [fn(SUM_BAR), eq(`${SUM_FOO} + ${SUM_BAR}`)];
+      const rows = getUnifiedTraceMetricRows(
+        fields,
+        new Map([[getAggregateKey(SUM_FOO), 0]])
+      );
+
+      expect(rows.hiddenLabels.get(SUM_FOO)).toBe('A');
+      expect(rows.stateLabels.get(0)).toBe('B');
+      expect(rows.hiddenRows[0]!.anchorIndex).toBe(0);
+      expect(rows.statePositions.get(0)).toBe(1);
+    });
+
+    it('renders a remembered hidden row after the last field', () => {
+      const fields = [eq(`${SUM_FOO} * 2`), fn(SUM_BAR)];
+      const rows = getUnifiedTraceMetricRows(
+        fields,
+        new Map([[getAggregateKey(SUM_FOO), 5]])
+      );
+
+      expect(rows.hiddenRows[0]!.anchorIndex).toBe(2);
+      expect(rows.hiddenRowsByAnchor.get(2)).toHaveLength(1);
+      expect(rows.stateLabels.get(1)).toBe('A');
+      expect(rows.hiddenLabels.get(SUM_FOO)).toBe('B');
     });
 
     it('does not make rows for functions without a metric', () => {

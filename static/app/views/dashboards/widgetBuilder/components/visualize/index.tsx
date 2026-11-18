@@ -71,6 +71,7 @@ import {MetricsEquationVisualize} from './traceMetrics/metricsEquationVisualize'
 import {RowLabel} from './traceMetrics/rowLabel';
 import {TraceMetricEquationRow} from './traceMetrics/traceMetricEquationRow';
 import {
+  getAggregateKey,
   getUnifiedTraceMetricRows,
   isAggregateReferenced,
   replaceAggregateInEquations,
@@ -506,9 +507,18 @@ export function Visualize({error, setError, traceMetricsVisualizeMode}: Visualiz
 
   // Hidden rows, row letters and the equation reference map for the unified
   // trace metrics list. Hidden rows exist only inside equations.
+  // Where each hidden row sat in the list when it was hidden, keyed by
+  // aggregate. Keeps the row letters in place while editing; on a fresh load
+  // hidden rows sit above the equation that uses them.
+  const [hiddenRowPositions, setHiddenRowPositions] = useState(
+    () => new Map<string, number>()
+  );
   const unifiedRows = useMemo(
-    () => (isUnifiedTraceMetrics ? getUnifiedTraceMetricRows(fields ?? []) : null),
-    [isUnifiedTraceMetrics, fields]
+    () =>
+      isUnifiedTraceMetrics
+        ? getUnifiedTraceMetricRows(fields ?? [], hiddenRowPositions)
+        : null,
+    [isUnifiedTraceMetrics, fields, hiddenRowPositions]
   );
 
   // Replaces one visible row and rewrites any equation that referenced it.
@@ -540,21 +550,48 @@ export function Visualize({error, setError, traceMetricsVisualizeMode}: Visualiz
     setError?.({...error, queries: []});
   };
 
+  // Hiding a row removes it from the saved aggregates. It stays in the list as
+  // a hidden row, at the same spot, for as long as an equation uses it.
+  const hideRow = (index: number, field: QueryFieldValue) => {
+    const position = unifiedRows?.statePositions.get(index);
+    if (position !== undefined) {
+      setHiddenRowPositions(prev =>
+        new Map(prev).set(getAggregateKey(generateFieldAsString(field)), position)
+      );
+    }
+    dispatch({type: BuilderStateAction.DELETE_AGGREGATE, payload: index});
+  };
+
   // A hidden row lives inside the equations, so editing it rewrites them.
   const updateHiddenRow = (row: HiddenTraceMetricRowData, nextField: QueryFieldValue) => {
+    const nextAggregate = generateFieldAsString(nextField);
+    setHiddenRowPositions(prev => {
+      const position = prev.get(getAggregateKey(row.aggregate));
+      if (position === undefined) {
+        return prev;
+      }
+      const next = new Map(prev);
+      next.delete(getAggregateKey(row.aggregate));
+      next.set(getAggregateKey(nextAggregate), position);
+      return next;
+    });
     dispatch({
       type: updateAction,
-      payload: replaceAggregateInEquations(
-        fields ?? [],
-        row.aggregate,
-        generateFieldAsString(nextField)
-      ),
+      payload: replaceAggregateInEquations(fields ?? [], row.aggregate, nextAggregate),
     });
     setError?.({...error, queries: []});
   };
 
-  // Showing a hidden row adds it to the saved aggregates right above its equation.
+  // Showing a hidden row adds it back to the saved aggregates where it sits.
   const showHiddenRow = (row: HiddenTraceMetricRowData) => {
+    setHiddenRowPositions(prev => {
+      if (!prev.has(getAggregateKey(row.aggregate))) {
+        return prev;
+      }
+      const next = new Map(prev);
+      next.delete(getAggregateKey(row.aggregate));
+      return next;
+    });
     const currentFields = fields ?? [];
     const payload = [
       ...currentFields.slice(0, row.anchorIndex),
@@ -572,6 +609,23 @@ export function Visualize({error, setError, traceMetricsVisualizeMode}: Visualiz
       }),
     });
   };
+
+  // Hidden rows are not sortable items. They render above the field at
+  // `anchorIndex`, or after the last field.
+  const renderHiddenRows = (anchorIndex: number, indent: boolean) =>
+    unifiedRows?.hiddenRowsByAnchor
+      .get(anchorIndex)
+      ?.map(row => (
+        <HiddenTraceMetricRow
+          key={row.aggregate}
+          row={row}
+          label={unifiedRows.hiddenLabels.get(row.aggregate) ?? ''}
+          indent={indent}
+          disabled={disableTransactionWidget}
+          onFieldChange={nextField => updateHiddenRow(row, nextField)}
+          onShow={() => showHiddenRow(row)}
+        />
+      )) ?? [];
 
   return (
     <Fragment>
@@ -766,14 +820,7 @@ export function Visualize({error, setError, traceMetricsVisualizeMode}: Visualiz
                         label={rowLabel}
                         disabled={disableTransactionWidget}
                         onToggle={
-                          isReferencedByEquation
-                            ? () => {
-                                dispatch({
-                                  type: BuilderStateAction.DELETE_AGGREGATE,
-                                  payload: index,
-                                });
-                              }
-                            : undefined
+                          isReferencedByEquation ? () => hideRow(index, field) : undefined
                         }
                       />
                     ) : null;
@@ -829,25 +876,8 @@ export function Visualize({error, setError, traceMetricsVisualizeMode}: Visualiz
                         </Container>
                       ) : null;
 
-                    // Hidden equation rows render right above the first equation
-                    // that uses them. They are not sortable items.
-                    const hiddenRowElements =
-                      unifiedRows?.hiddenRowsByAnchor
-                        .get(index)
-                        ?.map(row => (
-                          <HiddenTraceMetricRow
-                            key={row.aggregate}
-                            row={row}
-                            label={unifiedRows.hiddenLabels.get(row.aggregate) ?? ''}
-                            indent={!!canDrag}
-                            disabled={disableTransactionWidget}
-                            onFieldChange={nextField => updateHiddenRow(row, nextField)}
-                            onShow={() => showHiddenRow(row)}
-                          />
-                        )) ?? [];
-
                     return [
-                      ...hiddenRowElements,
+                      ...renderHiddenRows(index, !!canDrag),
                       <SortableVisualizeFieldWrapper
                         dragId={draggableFieldIds[index] ?? ''}
                         canDrag={!!canDrag}
@@ -1277,6 +1307,7 @@ export function Visualize({error, setError, traceMetricsVisualizeMode}: Visualiz
                       </SortableVisualizeFieldWrapper>,
                     ];
                   })}
+                  {renderHiddenRows(fields?.length ?? 0, !!canDrag)}
                 </Stack>
               </SortableContext>
               <DragOverlay

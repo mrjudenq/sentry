@@ -3047,6 +3047,38 @@ describe('Visualize', () => {
       expect(await screen.findByTestId('hidden-metric-row')).toBeInTheDocument();
     });
 
+    it('keeps the row letters in place when hiding a series', async () => {
+      const {router} = renderUnified([
+        SUM_ALPHA,
+        SUM_BETA,
+        `equation|${SUM_ALPHA} + ${SUM_BETA}`,
+      ]);
+
+      await userEvent.click(await screen.findByRole('button', {name: 'Hide series A'}));
+
+      await waitFor(() => {
+        expect(decodeList(router.location.query.yAxis)).toEqual([
+          SUM_BETA,
+          `equation|${SUM_ALPHA} + ${SUM_BETA}`,
+        ]);
+      });
+      // alpha_metric is still A, just hidden, and beta_metric is still B
+      expect(
+        await screen.findByRole('button', {name: 'Show series A'})
+      ).toBeInTheDocument();
+      expect(screen.getByRole('button', {name: 'Hide series B'})).toBeInTheDocument();
+
+      // Showing it again puts it back where it was
+      await userEvent.click(screen.getByRole('button', {name: 'Show series A'}));
+      await waitFor(() => {
+        expect(decodeList(router.location.query.yAxis)).toEqual([
+          SUM_ALPHA,
+          SUM_BETA,
+          `equation|${SUM_ALPHA} + ${SUM_BETA}`,
+        ]);
+      });
+    });
+
     it('shows a hidden series again', async () => {
       const {router} = renderUnified([`equation|${SUM_BETA} * 2`]);
 

@@ -27,16 +27,22 @@ export function TraceMetricEquationRow({
   onUpdate,
 }: TraceMetricEquationRowProps) {
   // The letter form the user typed, kept while the saved equation it produced
-  // is still the current one. When the equation changes from elsewhere (for
-  // example a referenced row was edited) the letters are derived again.
-  const [internal, setInternal] = useState<{equation: string; text: string} | null>(null);
+  // is still the current one and the letters still mean the same rows. When
+  // either changes from elsewhere (a referenced row was edited, or rows were
+  // reordered) the letters are derived again.
+  const references = JSON.stringify(referenceMap);
+  const [internal, setInternal] = useState<{
+    equation: string;
+    references: string;
+    text: string;
+  } | null>(null);
 
   const handleExpressionChange = useCallback(
     (resolved: Expression, internalText: string) => {
-      setInternal({equation: resolved.text, text: internalText});
+      setInternal({equation: resolved.text, references, text: internalText});
       onUpdate(resolved.text);
     },
-    [onUpdate]
+    [onUpdate, references]
   );
 
   return (
@@ -45,7 +51,9 @@ export function TraceMetricEquationRow({
       referenceMap={referenceMap}
       handleExpressionChange={handleExpressionChange}
       storedInternalExpression={
-        internal?.equation === equation ? internal.text : undefined
+        internal?.equation === equation && internal.references === references
+          ? internal.text
+          : undefined
       }
       disabled={disabled}
     />

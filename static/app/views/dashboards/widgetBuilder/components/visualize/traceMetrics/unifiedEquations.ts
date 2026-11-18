@@ -20,7 +20,8 @@ export interface HiddenTraceMetricRow {
    */
   aggregate: string;
   /**
-   * Index in the visualize fields of the first equation referencing this aggregate.
+   * Index in the visualize fields this row renders above. Equal to the number
+   * of fields when the row renders after the last one.
    */
   anchorIndex: number;
   field: Column;
@@ -48,12 +49,17 @@ export interface UnifiedTraceMetricRows {
    * Row label (A, B, ƒ1, ...) for each visible field, keyed by field index.
    */
   stateLabels: Map<number, string>;
+  /**
+   * Position of each visible field in the rendered list, hidden rows included.
+   * Keyed by field index.
+   */
+  statePositions: Map<number, number>;
 }
 
 /**
  * Normalizes an aggregate string so equivalent spellings compare equal.
  */
-function aggregateKey(aggregate: string): string {
+export function getAggregateKey(aggregate: string): string {
   return generateFieldAsString(explodeFieldString(aggregate));
 }
 
@@ -77,24 +83,34 @@ function getEquationLabel(index: number): string {
   return `ƒ${index}`;
 }
 
+type DisplayEntry =
+  | {index: number; kind: 'field'}
+  | {kind: 'hidden'; row: HiddenTraceMetricRow};
+
 /**
  * Derives the hidden metric rows, row labels and equation reference map for a
  * trace metrics visualize list.
  *
  * Every function call inside an equation that does not match a visible
- * aggregate becomes a hidden row placed directly above the first equation that
- * uses it. Functions without a metric tuple (e.g. `performance_score()`) are
- * not rows; they stay as plain text in the equation.
+ * aggregate becomes a hidden row. A row whose position is in
+ * `hiddenPositions` (keyed by `getAggregateKey`) renders at that position in
+ * the list, so hiding a row keeps every letter where it was. Any other hidden
+ * row renders directly above the first equation that uses it. Functions
+ * without a metric tuple (e.g. `performance_score()`) are not rows; they stay
+ * as plain text in the equation.
  */
-export function getUnifiedTraceMetricRows(fields: Column[]): UnifiedTraceMetricRows {
+export function getUnifiedTraceMetricRows(
+  fields: Column[],
+  hiddenPositions?: Map<string, number>
+): UnifiedTraceMetricRows {
   const visibleKeys = new Set(
     fields
       .filter(field => field.kind === FieldValueKind.FUNCTION)
-      .map(field => aggregateKey(generateFieldAsString(field)))
+      .map(field => getAggregateKey(generateFieldAsString(field)))
   );
 
   const hiddenRows: HiddenTraceMetricRow[] = [];
-  const hiddenRowsByAnchor = new Map<number, HiddenTraceMetricRow[]>();
+  const positioned: Array<{position: number; row: HiddenTraceMetricRow}> = [];
   const referencedKeys = new Set<string>();
   const seenHidden = new Set<string>();
 
@@ -103,7 +119,7 @@ export function getUnifiedTraceMetricRows(fields: Column[]): UnifiedTraceMetricR
       return;
     }
     for (const aggregate of getEquationAggregates(field.field)) {
-      const key = aggregateKey(aggregate);
+      const key = getAggregateKey(aggregate);
       referencedKeys.add(key);
       if (visibleKeys.has(key) || seenHidden.has(key)) {
         continue;
@@ -113,29 +129,64 @@ export function getUnifiedTraceMetricRows(fields: Column[]): UnifiedTraceMetricR
         continue;
       }
       seenHidden.add(key);
+      // The anchor starts at the equation and is fixed up from the display
+      // order below.
       const row = {aggregate, anchorIndex: index, field: column};
       hiddenRows.push(row);
-      hiddenRowsByAnchor.set(index, [...(hiddenRowsByAnchor.get(index) ?? []), row]);
+      const position = hiddenPositions?.get(key);
+      if (position !== undefined) {
+        positioned.push({position, row});
+      }
     }
   });
 
+  // Build the rendered order: fields first, then hidden rows without a
+  // remembered position go above their equation, then remembered rows take
+  // their old spot.
+  const order: DisplayEntry[] = fields.map((_, index) => ({kind: 'field', index}));
+  for (const row of hiddenRows) {
+    if (positioned.some(entry => entry.row === row)) {
+      continue;
+    }
+    const at = order.findIndex(
+      entry => entry.kind === 'field' && entry.index === row.anchorIndex
+    );
+    order.splice(at, 0, {kind: 'hidden', row});
+  }
+  positioned.sort((a, b) => a.position - b.position);
+  for (const {position, row} of positioned) {
+    order.splice(Math.min(position, order.length), 0, {kind: 'hidden', row});
+  }
+
+  const hiddenRowsByAnchor = new Map<number, HiddenTraceMetricRow[]>();
   const stateLabels = new Map<number, string>();
+  const statePositions = new Map<number, number>();
   const hiddenLabels = new Map<string, string>();
   const referenceMap: Record<string, string> = {};
   let metricIndex = 0;
   let equationIndex = 1;
 
-  fields.forEach((field, index) => {
-    for (const row of hiddenRowsByAnchor.get(index) ?? []) {
+  order.forEach((entry, position) => {
+    if (entry.kind === 'hidden') {
+      const next = order.slice(position + 1).find(e => e.kind === 'field');
+      entry.row.anchorIndex = next?.kind === 'field' ? next.index : fields.length;
+      hiddenRowsByAnchor.set(entry.row.anchorIndex, [
+        ...(hiddenRowsByAnchor.get(entry.row.anchorIndex) ?? []),
+        entry.row,
+      ]);
       const label = getFunctionLabel(metricIndex++);
-      hiddenLabels.set(row.aggregate, label);
-      referenceMap[label] = row.aggregate;
+      hiddenLabels.set(entry.row.aggregate, label);
+      referenceMap[label] = entry.row.aggregate;
+      return;
     }
+
+    const field = fields[entry.index]!;
+    statePositions.set(entry.index, position);
     if (field.kind === FieldValueKind.EQUATION) {
-      stateLabels.set(index, getEquationLabel(equationIndex++));
+      stateLabels.set(entry.index, getEquationLabel(equationIndex++));
     } else if (field.kind === FieldValueKind.FUNCTION) {
       const label = getFunctionLabel(metricIndex++);
-      stateLabels.set(index, label);
+      stateLabels.set(entry.index, label);
       referenceMap[label] = generateFieldAsString(field);
     }
   });
@@ -147,6 +198,7 @@ export function getUnifiedTraceMetricRows(fields: Column[]): UnifiedTraceMetricR
     referencedKeys,
     referenceMap,
     stateLabels,
+    statePositions,
   };
 }
 
@@ -159,7 +211,7 @@ export function replaceAggregateInEquations(
   oldAggregate: string,
   newAggregate: string
 ): Column[] {
-  const oldKey = aggregateKey(oldAggregate);
+  const oldKey = getAggregateKey(oldAggregate);
   let changed = false;
 
   const nextFields = fields.map(field => {
@@ -168,14 +220,16 @@ export function replaceAggregateInEquations(
     }
     const tokens = tokenizeExpression(field.field);
     if (
-      !tokens.some(token => isTokenFunction(token) && aggregateKey(token.text) === oldKey)
+      !tokens.some(
+        token => isTokenFunction(token) && getAggregateKey(token.text) === oldKey
+      )
     ) {
       return field;
     }
     changed = true;
     const text = tokens
       .map(token =>
-        isTokenFunction(token) && aggregateKey(token.text) === oldKey
+        isTokenFunction(token) && getAggregateKey(token.text) === oldKey
           ? newAggregate
           : token.text
       )
@@ -196,6 +250,6 @@ export function isAggregateReferenced(
 ): boolean {
   return (
     field.kind === FieldValueKind.FUNCTION &&
-    referencedKeys.has(aggregateKey(generateFieldAsString(field)))
+    referencedKeys.has(getAggregateKey(generateFieldAsString(field)))
   );
 }
