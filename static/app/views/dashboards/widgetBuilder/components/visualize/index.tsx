@@ -16,7 +16,6 @@ import {FieldGroup} from 'sentry/components/forms/fieldGroup';
 import {t, tct} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {WidgetBuilderVersion} from 'sentry/utils/analytics/dashboardsAnalyticsEvents';
-import {defined} from 'sentry/utils/defined';
 import {generateFieldAsString, type QueryFieldValue} from 'sentry/utils/discover/fields';
 import {classifyTagKey, prettifyTagKey} from 'sentry/utils/fields';
 import {useCustomMeasurements} from 'sentry/utils/useCustomMeasurements';
@@ -38,7 +37,6 @@ import {useIsEditingWidget} from 'sentry/views/dashboards/widgetBuilder/hooks/us
 import type {TraceMetricsVisualizeModeState} from 'sentry/views/dashboards/widgetBuilder/hooks/useTraceMetricsVisualizeModeState';
 import {useWidgetBuilderTraceItemConfig} from 'sentry/views/dashboards/widgetBuilder/hooks/useWidgetBuilderTraceItemConfig';
 import {SESSIONS_TAGS} from 'sentry/views/dashboards/widgetBuilder/releaseWidget/fields';
-import {extractTraceMetricFromColumn} from 'sentry/views/dashboards/widgetBuilder/utils/buildTraceMetricAggregate';
 import {hasUnifiedTraceMetricsVisualize} from 'sentry/views/dashboards/widgetBuilder/utils/hasUnifiedTraceMetricsVisualize';
 import {FieldValueKind} from 'sentry/views/discover/table/types';
 import {
@@ -509,14 +507,11 @@ export function Visualize({error, setError, traceMetricsVisualizeMode}: Visualiz
     [isUnifiedTraceMetrics, fields, hiddenRowPositions]
   );
 
-  // Replaces one visible row and rewrites any equation that referenced it.
-  // A new row defaults to the first metric in the list. Skip metrics that only
-  // live inside an equation so adding a row does not look like it revealed one.
-  const hiddenRowMetrics = useMemo(
-    () =>
-      unifiedRows?.hiddenRows
-        .map(row => extractTraceMetricFromColumn(row.field))
-        .filter(defined) ?? [],
+  // A new, empty row defaults to the first metric in the list. Skip a metric
+  // when that default would match an aggregate that only lives inside an
+  // equation, so adding a row does not look like it revealed a hidden one.
+  const hiddenRowAggregates = useMemo(
+    () => unifiedRows?.hiddenRows.map(row => row.aggregate) ?? [],
     [unifiedRows]
   );
 
@@ -866,8 +861,8 @@ export function Visualize({error, setError, traceMetricsVisualizeMode}: Visualiz
                             ? RATE_AGGREGATES_IN_EQUATION_DISABLED
                             : undefined
                         }
-                        excludeDefaultMetrics={
-                          isUnifiedTraceMetrics ? hiddenRowMetrics : undefined
+                        excludeDefaultAggregates={
+                          isUnifiedTraceMetrics ? hiddenRowAggregates : undefined
                         }
                         fieldSelector={autoSelectFirstColumn =>
                           field.kind === FieldValueKind.FIELD ? (
