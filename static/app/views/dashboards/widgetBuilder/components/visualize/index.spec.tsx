@@ -2999,8 +2999,18 @@ describe('Visualize', () => {
       );
       renderUnified([...aggregates, `equation|${SUM_ALPHA} * 2`]);
 
-      expect(await screen.findByRole('button', {name: 'Add Series'})).toBeDisabled();
-      expect(screen.getByRole('button', {name: 'Add Equation'})).toBeDisabled();
+      // The tooltip keeps the buttons hoverable, so they are aria-disabled instead
+      const addSeries = await screen.findByRole('button', {name: 'Add Series'});
+      expect(addSeries).toHaveAttribute('aria-disabled', 'true');
+      const addEquation = screen.getByRole('button', {name: 'Add Equation'});
+      expect(addEquation).toHaveAttribute('aria-disabled', 'true');
+
+      await userEvent.hover(addEquation);
+      expect(
+        await screen.findByText(
+          `A widget can have up to ${MAX_METRICS_ALLOWED} metrics and equations.`
+        )
+      ).toBeInTheDocument();
     });
 
     it('adds an equation row', async () => {

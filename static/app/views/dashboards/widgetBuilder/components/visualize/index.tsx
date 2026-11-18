@@ -16,7 +16,7 @@ import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {RadioLineItem} from 'sentry/components/forms/controls/radioGroup';
 import {FieldGroup} from 'sentry/components/forms/fieldGroup';
-import {t, tct} from 'sentry/locale';
+import {t, tct, tn} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {WidgetBuilderVersion} from 'sentry/utils/analytics/dashboardsAnalyticsEvents';
 import {defined} from 'sentry/utils/defined';
@@ -1354,6 +1354,7 @@ export function Visualize({error, setError, traceMetricsVisualizeMode}: Visualiz
                   <AddButton
                     variant="link"
                     disabled={disableTransactionWidget || hasMaxMetrics}
+                    tooltipProps={hasMaxMetrics ? {title: maxMetricsTooltip} : undefined}
                     aria-label={t('Add Equation')}
                     onClick={() => {
                       dispatch({
