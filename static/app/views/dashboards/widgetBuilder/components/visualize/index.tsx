@@ -38,11 +38,7 @@ import {useIsEditingWidget} from 'sentry/views/dashboards/widgetBuilder/hooks/us
 import type {TraceMetricsVisualizeModeState} from 'sentry/views/dashboards/widgetBuilder/hooks/useTraceMetricsVisualizeModeState';
 import {useWidgetBuilderTraceItemConfig} from 'sentry/views/dashboards/widgetBuilder/hooks/useWidgetBuilderTraceItemConfig';
 import {SESSIONS_TAGS} from 'sentry/views/dashboards/widgetBuilder/releaseWidget/fields';
-import {
-  applyTraceMetricAggregateFilter,
-  extractTraceMetricFromColumn,
-  getTraceMetricFunctionParts,
-} from 'sentry/views/dashboards/widgetBuilder/utils/buildTraceMetricAggregate';
+import {extractTraceMetricFromColumn} from 'sentry/views/dashboards/widgetBuilder/utils/buildTraceMetricAggregate';
 import {hasUnifiedTraceMetricsVisualize} from 'sentry/views/dashboards/widgetBuilder/utils/hasUnifiedTraceMetricsVisualize';
 import {FieldValueKind} from 'sentry/views/discover/table/types';
 import {
@@ -51,10 +47,7 @@ import {
 } from 'sentry/views/explore/components/toolbar/toolbarVisualize/visualizeTransformations';
 import {TypeBadge} from 'sentry/views/explore/components/typeBadge';
 import {useTraceItemDatasetAttributes} from 'sentry/views/explore/hooks/useTraceItemAttributes';
-import {
-  HiddenTraceMetricSearchFields,
-  RATE_AGGREGATES,
-} from 'sentry/views/explore/metrics/constants';
+import {HiddenTraceMetricSearchFields} from 'sentry/views/explore/metrics/constants';
 import {MAX_METRICS_ALLOWED} from 'sentry/views/explore/metrics/multiMetricsQueryParams';
 import {TraceItemDataset} from 'sentry/views/explore/types';
 import {
@@ -66,7 +59,11 @@ import {MetricSelectRow} from './traceMetrics/metricSelectRow';
 import {MetricsEquationVisualize} from './traceMetrics/metricsEquationVisualize';
 import {RowLabel} from './traceMetrics/rowLabel';
 import {TraceMetricEquationRow} from './traceMetrics/traceMetricEquationRow';
-import {HiddenTraceMetricRow, TraceMetricRow} from './traceMetrics/traceMetricRow';
+import {
+  HiddenTraceMetricRow,
+  RATE_AGGREGATES_IN_EQUATION_DISABLED,
+  TraceMetricRow,
+} from './traceMetrics/traceMetricRow';
 import {
   getAggregateKey,
   getUnifiedTraceMetricRows,
@@ -92,13 +89,6 @@ import {
   StyledArithmeticInput,
 } from './utils';
 import {VisualizeGhostField} from './visualizeGhostField';
-
-const RATE_AGGREGATES_IN_EQUATION_DISABLED: Record<string, string> = Object.fromEntries(
-  Array.from(RATE_AGGREGATES, aggregate => [
-    aggregate,
-    t('Rate aggregates are not supported in equations'),
-  ])
-);
 
 const NONE_AGGREGATE = {
   textValue: t('field'),
@@ -822,11 +812,6 @@ export function Visualize({error, setError, traceMetricsVisualizeMode}: Visualiz
                         }
                       />
                     ) : null;
-                    const unifiedRowFilter =
-                      isUnifiedTraceMetrics && field.kind === FieldValueKind.FUNCTION
-                        ? (getTraceMetricFunctionParts(field)?.filter ?? '')
-                        : undefined;
-
                     const aliasInput = canHaveAlias ? (
                       <LegendAliasInput
                         name="alias"
@@ -968,23 +953,9 @@ export function Visualize({error, setError, traceMetricsVisualizeMode}: Visualiz
                       <TraceMetricRow
                         label={unifiedRowLabel}
                         alias={aliasInput}
-                        filter={
-                          unifiedRowFilter === undefined
-                            ? undefined
-                            : {
-                                traceMetric: extractTraceMetricFromColumn(field) ?? {
-                                  name: '',
-                                  type: '',
-                                },
-                                query: unifiedRowFilter,
-                                disabled: disableTransactionWidget,
-                                onSearch: filter =>
-                                  updateUnifiedField(
-                                    index,
-                                    applyTraceMetricAggregateFilter(field, filter)
-                                  ),
-                              }
-                        }
+                        field={field}
+                        disabled={disableTransactionWidget}
+                        onFieldChange={nextField => updateUnifiedField(index, nextField)}
                         extras={
                           <Fragment>
                             {transformationButton}

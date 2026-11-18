@@ -16,7 +16,8 @@ import {
   extractTraceMetricFromColumn,
   getTraceMetricFunctionParts,
 } from 'sentry/views/dashboards/widgetBuilder/utils/buildTraceMetricAggregate';
-import type {TraceMetric} from 'sentry/views/explore/metrics/metricQuery';
+import {FieldValueKind} from 'sentry/views/discover/table/types';
+import {RATE_AGGREGATES} from 'sentry/views/explore/metrics/constants';
 import {MetricFilterBar} from 'sentry/views/explore/metrics/metricToolbar/filter';
 
 import {MetricSelectRow} from './metricSelectRow';
@@ -29,27 +30,41 @@ interface TraceMetricRowProps {
    */
   children: ReactNode;
   /**
+   * The column this row edits. Aggregate rows get a filter bar for their `_if`
+   * filter beneath the control; equation rows do not.
+   */
+  field: QueryFieldValue;
+  /**
    * Alias input, shown to the right of the control.
    */
   alias?: ReactNode;
+  disabled?: boolean;
   /**
    * Buttons shown to the right of the row, on the control line.
    */
   extras?: ReactNode;
   /**
-   * Per-row filter shown under the control. Equation rows have none.
-   */
-  filter?: {
-    onSearch: (query: string) => void;
-    query: string;
-    traceMetric: TraceMetric;
-    disabled?: boolean;
-  };
-  /**
    * Row letter (A, B, ƒ1, ...).
    */
   label?: ReactNode;
+  /**
+   * Receives the column with the filter applied. Without it the filter bar is
+   * not shown.
+   */
+  onFieldChange?: (field: QueryFieldValue) => void;
 }
+
+/**
+ * Rate aggregates cannot be used inside an equation, so rows an equation uses
+ * cannot pick them.
+ */
+export const RATE_AGGREGATES_IN_EQUATION_DISABLED: Record<string, string> =
+  Object.fromEntries(
+    Array.from(RATE_AGGREGATES, aggregate => [
+      aggregate,
+      t('Rate aggregates are not supported in equations'),
+    ])
+  );
 
 /**
  * One row of the trace metrics visualize list: the row letter, the control,
@@ -60,9 +75,12 @@ export function TraceMetricRow({
   label,
   children,
   alias,
-  filter,
+  field,
+  disabled,
+  onFieldChange,
   extras,
 }: TraceMetricRowProps) {
+  const showFilter = field.kind === FieldValueKind.FUNCTION && onFieldChange;
   return (
     <FieldRow>
       <FieldBar data-testid="field-bar">
@@ -79,14 +97,16 @@ export function TraceMetricRow({
             </Container>
           )}
         </Flex>
-        {filter && (
+        {showFilter && (
           <Container width="100%" minWidth="0">
             <MetricFilterBar
-              traceMetric={filter.traceMetric}
-              query={filter.query}
-              disabled={filter.disabled}
+              traceMetric={extractTraceMetricFromColumn(field) ?? {name: '', type: ''}}
+              query={getTraceMetricFunctionParts(field)?.filter ?? ''}
+              disabled={disabled}
               portalTarget={document.body}
-              onSearch={filter.onSearch}
+              onSearch={filter =>
+                onFieldChange(applyTraceMetricAggregateFilter(field, filter))
+              }
             />
           </Container>
         )}
@@ -131,13 +151,9 @@ export function HiddenTraceMetricRow({
       {indent && <DragHandleSpacer />}
       <TraceMetricRow
         label={<RowLabel label={label} hidden disabled={disabled} onToggle={onShow} />}
-        filter={{
-          traceMetric: extractTraceMetricFromColumn(row.field) ?? {name: '', type: ''},
-          query: getTraceMetricFunctionParts(row.field)?.filter ?? '',
-          disabled,
-          onSearch: nextFilter =>
-            onFieldChange(applyTraceMetricAggregateFilter(row.field, nextFilter)),
-        }}
+        field={row.field}
+        disabled={disabled}
+        onFieldChange={onFieldChange}
         extras={
           <DeleteFieldButton
             disabled
@@ -152,6 +168,7 @@ export function HiddenTraceMetricRow({
           field={row.field}
           index={-1}
           onFieldChange={onFieldChange}
+          disabledAggregates={RATE_AGGREGATES_IN_EQUATION_DISABLED}
         />
       </TraceMetricRow>
     </HiddenRow>
