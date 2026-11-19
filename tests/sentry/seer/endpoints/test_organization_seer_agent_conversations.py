@@ -40,7 +40,7 @@ class OrganizationSeerAgentConversationsEndpointTest(OrganizationSeerAgentConver
 
     @patch(REQUEST_PATH)
     def test_list_forwards_known_query_params(self, mock_request: MagicMock) -> None:
-        page = {"conversations": [], "cursor": None, "hasMore": False}
+        page: dict[str, object] = {"conversations": [], "cursor": None, "hasMore": False}
         mock_request.return_value = seer_response(page)
 
         response = self.get_success_response(
@@ -85,13 +85,17 @@ class OrganizationSeerAgentConversationsEndpointTest(OrganizationSeerAgentConver
         assert not mock_request.called
 
     @patch(REQUEST_PATH)
-    def test_unknown_agent_is_not_found(self, mock_request: MagicMock) -> None:
-        self.get_error_response(self.organization.slug, "unknown_agent", status_code=404)
-        assert not mock_request.called
+    def test_unknown_agent_passes_through_seer_not_found(self, mock_request: MagicMock) -> None:
+        mock_request.return_value = seer_response({"detail": "Not Found"}, status=404)
+
+        response = self.get_error_response(self.organization.slug, "unknown_agent", status_code=404)
+
+        assert response.data == {"detail": "Not Found"}
+        assert mock_request.call_args.args == ("GET", "unknown_agent", None)
 
     @with_feature({"organizations:seer-agent-harness": False})
     @patch(REQUEST_PATH)
-    def test_agent_flag_off_is_not_found(self, mock_request: MagicMock) -> None:
+    def test_flag_off_is_not_found(self, mock_request: MagicMock) -> None:
         self.get_error_response(self.organization.slug, AGENT, status_code=404)
         assert not mock_request.called
 

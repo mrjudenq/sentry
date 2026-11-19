@@ -24,11 +24,6 @@ from sentry.types.ratelimit import RateLimit, RateLimitCategory
 
 logger = logging.getLogger(__name__)
 
-# Agents Sentry exposes, by their permanent Seer name, and the flag that gates each.
-AGENT_FEATURES: dict[str, str] = {
-    "mini_assisted_query": "organizations:seer-agent-harness",
-}
-
 SEER_TIMEOUT = 10
 
 # Seer's own 4xx answers describe the caller's request, so they are passed on as they are.
@@ -65,9 +60,8 @@ class OrganizationSeerAgentConversationEndpointBase(OrganizationEndpoint):
         }
     )
 
-    def check_agent_access(self, request: Request, organization: Organization, agent: str) -> None:
-        feature = AGENT_FEATURES.get(agent)
-        if feature is None or not features.has(feature, organization, actor=request.user):
+    def check_access(self, request: Request, organization: Organization) -> None:
+        if not features.has("organizations:seer-agent-harness", organization, actor=request.user):
             raise NotFound
         has_access, detail = has_seer_agent_access_with_detail(organization, request.user)
         if not has_access:
@@ -84,17 +78,18 @@ class OrganizationSeerAgentConversationEndpointBase(OrganizationEndpoint):
         messages: bool = False,
         query_params: tuple[str, ...] = (),
     ) -> Response:
-        self.check_agent_access(request, organization, agent)
+        self.check_access(request, organization)
 
         body: dict[str, Any] | None = None
         if method == "POST":
-            if not isinstance(request.data, dict):
+            data: object = request.data
+            if not isinstance(data, dict):
                 return Response({"detail": "Expected a JSON object."}, status=400)
             idempotency_key = request.headers.get("Idempotency-Key")
             if not idempotency_key:
                 return Response({"detail": "The Idempotency-Key header is required."}, status=400)
             # Seer reads the key from the signed body, since the signature covers only the body.
-            body = {**request.data, "idempotencyKey": idempotency_key}
+            body = {**data, "idempotencyKey": idempotency_key}
 
         query = {name: value for name in query_params if (value := request.GET.get(name))}
 

@@ -682,7 +682,6 @@ def make_agent_conversations_request(
         timeout=timeout,
         viewer_context=viewer_context,
         metrics_endpoint=metrics_endpoint,
-        metric_tags={"agent": agent},
     )
 
 
