@@ -149,13 +149,11 @@ class OrganizationSeerAgentConversationsEndpoint(OrganizationSeerAgentConversati
     }
 
     def get(self, request: Request, organization: Organization, agent: str) -> Response:
-        """List the agent's conversations, most recent activity first."""
         return self.proxy(
             request, organization, "GET", agent, query_params=("mine", "after", "limit")
         )
 
     def post(self, request: Request, organization: Organization, agent: str) -> Response:
-        """Start a conversation with its first message."""
         return self.proxy(request, organization, "POST", agent)
 
 
@@ -170,7 +168,6 @@ class OrganizationSeerAgentConversationDetailsEndpoint(
     def get(
         self, request: Request, organization: Organization, agent: str, conversation_id: str
     ) -> Response:
-        """Load a conversation with its latest messages."""
         return self.proxy(
             request, organization, "GET", agent, conversation_id, query_params=("limit",)
         )
@@ -188,7 +185,6 @@ class OrganizationSeerAgentConversationMessagesEndpoint(
     def get(
         self, request: Request, organization: Organization, agent: str, conversation_id: str
     ) -> Response:
-        """Read a page of the conversation's messages."""
         return self.proxy(
             request,
             organization,
@@ -202,5 +198,4 @@ class OrganizationSeerAgentConversationMessagesEndpoint(
     def post(
         self, request: Request, organization: Organization, agent: str, conversation_id: str
     ) -> Response:
-        """Queue a message for the conversation."""
         return self.proxy(request, organization, "POST", agent, conversation_id, messages=True)
