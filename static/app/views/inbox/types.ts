@@ -86,7 +86,7 @@ interface BaseInboxSubject {
   title: string;
 }
 
-export type InboxSubject = BaseInboxSubject &
+type InboxSubject = BaseInboxSubject &
   (
     | {
         metadata: {project: {id: string; slug: string}; shortId: string};
