@@ -24,9 +24,7 @@ function useConfigUrls(configId = '') {
   return {
     configsUrl: getApiUrl(
       '/organizations/$organizationIdOrSlug/seer/workflows/configs/',
-      {
-        path: {organizationIdOrSlug: organization.slug},
-      }
+      {path: {organizationIdOrSlug: organization.slug}}
     ),
     configsQueryKey: apiOptions.partialQueryKey(
       '/organizations/$organizationIdOrSlug/seer/workflows/configs/',
