@@ -26,7 +26,7 @@ function useConfigUrls(configId = '') {
       '/organizations/$organizationIdOrSlug/seer/workflows/configs/',
       {path: {organizationIdOrSlug: organization.slug}}
     ),
-    configsQueryKey: apiOptions.partialQueryKey(
+    configsFilter: apiOptions.queryFilter(
       '/organizations/$organizationIdOrSlug/seer/workflows/configs/',
       {path: {organizationIdOrSlug: organization.slug}}
     ),
@@ -71,12 +71,12 @@ export function useFetchConfigs({
  */
 export function useCreateConfig() {
   const queryClient = useQueryClient();
-  const {configsUrl, configsQueryKey} = useConfigUrls();
+  const {configsUrl, configsFilter} = useConfigUrls();
 
   return useMutation({
     mutationFn: (data: SeerWorkflowConfigCreateRequest) =>
       fetchMutation<SeerWorkflowConfigResponse>({url: configsUrl, method: 'POST', data}),
-    onSuccess: () => queryClient.invalidateQueries({queryKey: configsQueryKey}),
+    onSuccess: () => queryClient.invalidateQueries(configsFilter),
   });
 }
 
@@ -96,13 +96,13 @@ export function useIsUpdatingConfig({configId}: {configId: string}) {
  */
 export function useUpdateConfig({configId}: {configId: string}) {
   const queryClient = useQueryClient();
-  const {configsQueryKey, configUrl} = useConfigUrls(configId);
+  const {configsFilter, configUrl} = useConfigUrls(configId);
 
   return useMutation({
     mutationKey: getUpdateConfigMutationKey(configId),
     mutationFn: (data: SeerWorkflowConfigUpdateRequest) =>
       fetchMutation<SeerWorkflowConfigResponse>({url: configUrl, method: 'PUT', data}),
-    onSuccess: () => queryClient.invalidateQueries({queryKey: configsQueryKey}),
+    onSuccess: () => queryClient.invalidateQueries(configsFilter),
   });
 }
 
@@ -111,10 +111,10 @@ export function useUpdateConfig({configId}: {configId: string}) {
  */
 export function useDeleteConfig({configId}: {configId: string}) {
   const queryClient = useQueryClient();
-  const {configsQueryKey, configUrl} = useConfigUrls(configId);
+  const {configsFilter, configUrl} = useConfigUrls(configId);
 
   return useMutation({
     mutationFn: () => fetchMutation({url: configUrl, method: 'DELETE'}),
-    onSuccess: () => queryClient.invalidateQueries({queryKey: configsQueryKey}),
+    onSuccess: () => queryClient.invalidateQueries(configsFilter),
   });
 }
