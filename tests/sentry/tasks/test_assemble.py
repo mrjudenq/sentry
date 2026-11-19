@@ -283,7 +283,9 @@ class AssembleArtifactsTest(BaseAssembleTest):
                     organization_id=self.organization.id, debug_id=debug_id
                 ).order_by("-debug_id", "source_file_type")
                 assert len(debug_id_artifact_bundles) == 2
-                assert debug_id_artifact_bundles[0].artifact_bundle.file.size == len(bundle_file)
+                file = debug_id_artifact_bundles[0].artifact_bundle.file
+                assert file is not None
+                assert file.size == len(bundle_file)
                 # We check if the bundle to which each debug id entry is connected has the correct bundle_id.
                 for entry in debug_id_artifact_bundles:
                     assert (
