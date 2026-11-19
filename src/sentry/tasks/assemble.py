@@ -8,6 +8,7 @@ import tempfile
 import uuid
 from collections import Counter
 from collections.abc import Sequence
+from contextlib import ExitStack
 from datetime import datetime
 from types import TracebackType
 from typing import IO, TYPE_CHECKING, Any, NamedTuple
@@ -83,10 +84,6 @@ class AssembleResult(NamedTuple):
     bundle: File
     # Temporary in-memory object representing the file used for efficiency.
     bundle_temp_file: IO[bytes]
-
-    def delete_bundle(self) -> None:
-        self.bundle.delete()
-        self.bundle_temp_file.close()
 
 
 def _get_assemble_file_blob_ids(
@@ -460,14 +457,19 @@ def get_placeholder_release_kind(release: str) -> str | None:
 class ArtifactBundlePostAssembler:
     def __init__(
         self,
-        assemble_result: AssembleResult,
+        temp_file: IO[bytes],
+        checksum: str,
+        file: File | None,
         organization: Organization,
         release: str | None,
         dist: str | None,
         project_ids: list[int],
         is_release_bundle_migration: bool = False,
     ) -> None:
-        self.assemble_result = assemble_result
+        self.temp_file = temp_file
+        self.checksum = checksum
+        self.bundle = ArtifactBundle(organization_id=organization.id, file=file)
+        self.payload_persisted = False
         self._validate_bundle_guarded()
 
         self.organization = organization
@@ -478,7 +480,10 @@ class ArtifactBundlePostAssembler:
 
     def _validate_bundle_guarded(self) -> None:
         try:
-            self._validate_bundle()
+            with ExitStack() as stack:
+                self.archive = stack.enter_context(ArtifactBundleArchive(self.temp_file))
+                self._validate_bundle()
+                stack.pop_all()  # __exit__ closes the validated archive.
         except AssembleArtifactsTooLargeError:
             self._cleanup_invalid_bundle()
             raise
@@ -487,7 +492,6 @@ class ArtifactBundlePostAssembler:
             raise AssembleArtifactsError("the bundle is invalid")
 
     def _validate_bundle(self) -> None:
-        self.archive = ArtifactBundleArchive(self.assemble_result.bundle_temp_file)
         metrics.incr(
             "tasks.assemble.artifact_bundle.artifact_count", amount=self.archive.artifact_count
         )
@@ -501,9 +505,7 @@ class ArtifactBundlePostAssembler:
 
     def _cleanup_invalid_bundle(self) -> None:
         metrics.incr("tasks.assemble.invalid_bundle")
-        # In case the bundle is invalid, we want to delete the actual `File` object created in the database, to
-        # avoid orphan entries.
-        self.delete_bundle_file_object()
+        self._discard_payload()
 
     def __enter__(self) -> ArtifactBundlePostAssembler:
         return self
@@ -514,20 +516,20 @@ class ArtifactBundlePostAssembler:
         exc_val: BaseException | None,
         exc_tb: TracebackType | None,
     ) -> None:
-        # In case any exception happens in the `with` block, we will capture it, and we want to delete the actual `File`
-        # object created in the database, to avoid orphan entries.
-        if exc_type is not None:
-            self.delete_bundle_file_object()
+        try:
+            if not self.payload_persisted:
+                self._discard_payload()
+        finally:
+            self.archive.close()
 
-        self.archive.close()
-
-    def delete_bundle_file_object(self) -> None:
-        self.assemble_result.delete_bundle()
+    def _discard_payload(self) -> None:
+        if self.bundle.file is not None:
+            self.bundle.file.delete()
+        self.bundle.delete_objectstore_file_on_commit()
 
     def post_assemble(self) -> None:
         if self.archive.artifact_count == 0:
             metrics.incr("tasks.assemble.artifact_bundle.discarded_empty_bundle")
-            self.delete_bundle_file_object()
             return
         with metrics.timer("tasks.assemble.artifact_bundle"):
             self._create_artifact_bundle()
@@ -560,9 +562,7 @@ class ArtifactBundlePostAssembler:
         bundle_id = self.archive.extract_bundle_id()
         if not bundle_id:
             # In case we didn't find the bundle_id in the manifest, we will just generate our own.
-            bundle_id = ArtifactBundleArchive.normalize_debug_id(
-                self.assemble_result.bundle.checksum
-            )
+            bundle_id = ArtifactBundleArchive.normalize_debug_id(self.checksum)
         # When normalizing the debug_id from the checksum, or even when reading it from the bundle,
         # the debug_id can have an additional appendix which we want to remove as it is
         # incompatible with the SQL `uuid` type, which expects this to be a 16-byte UUID,
@@ -578,6 +578,16 @@ class ArtifactBundlePostAssembler:
 
         # We take a snapshot in time in order to have consistent values in the database.
         date_snapshot = timezone.now()
+
+        if self.bundle.file_id is None:
+            self.bundle.file_size = self.temp_file.seek(0, 2)
+            self.temp_file.seek(0)
+            self.bundle.checksum = self.checksum
+            self.bundle.content_type = "application/octet-stream"
+            self.bundle.storage_path = self.bundle.get_objectstore_session().put(
+                self.temp_file, content_type=self.bundle.content_type
+            )
+            self.bundle.date_created = timezone.now()
 
         new_date_added = {"date_added": date_snapshot}
         # With this option, an upload of an existing bundle only re-dates the `ArtifactBundle` row. Its links and
@@ -667,6 +677,8 @@ class ArtifactBundlePostAssembler:
                 )
             elif not date_only_on_bundle:
                 self._redate_debug_ids(artifact_bundle, date_snapshot)
+
+        self.payload_persisted = True
 
         # `created:false` marks re-uploads of an existing bundle, the only uploads that re-date its debug-ID rows.
         metrics.incr("sourcemaps.upload.artifact_bundle", tags={"created": str(created).lower()})
@@ -786,33 +798,21 @@ class ArtifactBundlePostAssembler:
 
             # In case there is not ArtifactBundle with a specific bundle_id, we just create it and return.
             if existing_artifact_bundle is None:
-                file = self.assemble_result.bundle
-
-                assert file.size is not None
                 metrics.distribution(
                     "storage.put.size",
-                    file.size,
+                    self.bundle.get_file_size(),
                     tags={"usecase": "artifact-bundles", "compression": "none"},
                     unit="byte",
                 )
 
-                artifact_bundle = ArtifactBundle.objects.create(
-                    organization_id=self.organization.id,
-                    bundle_id=bundle_id,
-                    file=file,
-                    artifact_count=self.archive.artifact_count,
-                    # By default, a bundle is not indexed.
-                    indexing_state=ArtifactBundleIndexingState.NOT_INDEXED.value,
-                    # "date_added" and "date_uploaded" will have the same value, but they will diverge once renewal is
-                    # performed by other parts of Sentry. Renewal is required since we want to expire unused bundles
-                    # after ~90 days.
-                    date_added=date_added,
-                    date_uploaded=date_added,
-                    # When creating a new bundle by default its last modified date corresponds to the creation date.
-                    date_last_modified=date_added,
-                )
-
-                return artifact_bundle, True
+                self.bundle.bundle_id = uuid.UUID(bundle_id)
+                self.bundle.artifact_count = self.archive.artifact_count
+                self.bundle.indexing_state = ArtifactBundleIndexingState.NOT_INDEXED.value
+                self.bundle.date_added = date_added
+                self.bundle.date_uploaded = date_added
+                self.bundle.date_last_modified = date_added
+                self.bundle.save()
+                return self.bundle, True
             else:
                 # We store a reference to the previous file to which the bundle was pointing to.
                 # Guard against a race where a concurrent worker already deleted this file.
@@ -822,34 +822,20 @@ class ArtifactBundlePostAssembler:
                     # File was already deleted by a concurrent worker; nothing to clean up.
                     existing_file = None
 
-                # FIXME: We might want to get this error, but it currently blocks deploys
-                # if existing_file.checksum != self.assemble_result.bundle.checksum:
-                #    logger.error("Detected duplicated `ArtifactBundle` with differing checksums")
-
-                # Only if the file objects are different we want to update the database, otherwise we will end up
-                # deleting a newly bound file.
-                if existing_file != self.assemble_result.bundle:
-                    existing_artifact_bundle.delete_objectstore_file_on_commit()
-                    # In case there is an ArtifactBundle with a specific bundle_id, we want to change its underlying
-                    # File model with its corresponding artifact count and also update the dates.
-                    existing_artifact_bundle.update(
-                        file=self.assemble_result.bundle,
-                        storage_path=None,
-                        checksum=None,
-                        content_type=None,
-                        file_size=None,
-                        date_created=None,
-                        artifact_count=self.archive.artifact_count,
-                        date_added=date_added,
-                        # If you upload a bundle which already exists, we track this as a modification since our goal
-                        # is to show first all the bundles that have had the most recent activity.
-                        date_last_modified=date_added,
-                    )
-
-                    if existing_file is not None:
-                        # We now delete that file, in order to avoid orphan files in the database.
-                        existing_file.delete()
-                # else: are we leaking the `assemble_result.bundle` in this case?
+                existing_artifact_bundle.delete_objectstore_file_on_commit()
+                existing_artifact_bundle.update(
+                    file=self.bundle.file,
+                    storage_path=self.bundle.storage_path,
+                    checksum=self.bundle.checksum,
+                    content_type=self.bundle.content_type,
+                    file_size=self.bundle.file_size,
+                    date_created=self.bundle.date_created,
+                    artifact_count=self.archive.artifact_count,
+                    date_added=date_added,
+                    date_last_modified=date_added,
+                )
+                if existing_file is not None and existing_file != self.bundle.file:
+                    existing_file.delete()
 
                 return existing_artifact_bundle, False
 
@@ -923,29 +909,36 @@ def assemble_artifacts(
             AssembleTask.ARTIFACT_BUNDLE, org_id, checksum, ChunkFileState.ASSEMBLING
         )
 
-        # Assemble the chunks into a temporary file
-        assemble_result = assemble_file(
-            task=AssembleTask.ARTIFACT_BUNDLE,
-            org_or_project=organization,
-            name=f"bundle-artifacts-{uuid.uuid4().hex}.zip",
-            checksum=checksum,
-            chunks=chunks,
-            file_type="artifact.bundle",
-        )
-
-        # If not file has been created this means that the file failed to assemble because of bad input data.
-        # In this case, assemble_file has set the assemble status already.
-        if assemble_result is None:
-            return
-
         if not project_ids:
             raise AssembleArtifactsError(
                 "uploading an artifact bundle without a project is prohibited"
             )
 
-        # We first want to prepare the post assembler which will take care of validating the archive.
+        name = f"bundle-artifacts-{uuid.uuid4().hex}.zip"
+        file = None
+        if features.has("organizations:objectstore-artifact-bundles-exclusive-write", organization):
+            temp_file = assemble_file_blobs(
+                AssembleTask.ARTIFACT_BUNDLE, organization, name, checksum, chunks
+            )
+            if temp_file is None:
+                return
+        else:
+            result = assemble_file(
+                AssembleTask.ARTIFACT_BUNDLE,
+                organization,
+                name,
+                checksum,
+                chunks,
+                "artifact.bundle",
+            )
+            if result is None:
+                return
+            file, temp_file = result
+
         post_assembler = ArtifactBundlePostAssembler(
-            assemble_result=assemble_result,
+            temp_file=temp_file,
+            checksum=checksum,
+            file=file,
             organization=organization,
             release=version,
             dist=dist,

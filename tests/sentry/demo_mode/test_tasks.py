@@ -114,6 +114,27 @@ class SyncArtifactBundlesTest(TestCase):
         with target.file.getfile() as target_contents:
             assert sha1(target_contents.read()).hexdigest() == source.get_checksum()
 
+    @requires_objectstore
+    def test_sync_writes_to_target_organizations_backend(self) -> None:
+        legacy = self.create_artifact_bundle(org=self.source_org)
+        stored = self.create_artifact_bundle(org=self.source_org, use_objectstore=True)
+
+        with self.feature(
+            {"organizations:objectstore-artifact-bundles-exclusive-write": [self.target_org.slug]}
+        ):
+            _sync_artifact_bundles(self.source_org, self.target_org, self.last_three_days())
+
+        for source in (legacy, stored):
+            target = ArtifactBundle.objects.get(
+                organization_id=self.target_org.id, bundle_id=source.bundle_id
+            )
+            assert target.file_id is None
+            assert target.storage_path is not None
+            assert target.get_checksum() == source.get_checksum()
+            assert target.get_file_size() == source.get_file_size()
+            with target.get_file() as contents:
+                assert sha1(contents.read()).hexdigest() == source.get_checksum()
+
     def test_sync_artifact_bundles_with_differences(self) -> None:
         (source_artifact_bundle, _, __) = self.set_up_artifact_bundle(
             self.source_org, self.source_proj_foo

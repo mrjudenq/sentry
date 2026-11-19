@@ -8,7 +8,7 @@ from django.db.utils import IntegrityError
 from django.utils import timezone
 from sentry_sdk import traces
 
-from sentry import options
+from sentry import features, options
 from sentry.demo_mode.utils import get_demo_org, is_demo_mode_enabled
 from sentry.models.artifactbundle import (
     ArtifactBundle,
@@ -146,7 +146,27 @@ def _sync_proguard_artifact_releases(
 
 
 def _sync_artifact_bundle(source_artifact_bundle: ArtifactBundle, target_org: Organization) -> None:
+    target_artifact_bundle = ArtifactBundle(
+        organization_id=target_org.id,
+        bundle_id=source_artifact_bundle.bundle_id,
+        artifact_count=source_artifact_bundle.artifact_count,
+        date_last_modified=source_artifact_bundle.date_last_modified,
+        date_uploaded=source_artifact_bundle.date_uploaded,
+        indexing_state=source_artifact_bundle.indexing_state,
+    )
     try:
+        if features.has("organizations:objectstore-artifact-bundles-exclusive-write", target_org):
+            target_artifact_bundle.checksum = source_artifact_bundle.get_checksum()
+            target_artifact_bundle.file_size = source_artifact_bundle.get_file_size()
+            target_artifact_bundle.content_type = source_artifact_bundle.get_content_type()
+            with source_artifact_bundle.get_file() as contents:
+                target_artifact_bundle.storage_path = (
+                    target_artifact_bundle.get_objectstore_session().put(
+                        contents, content_type=target_artifact_bundle.content_type
+                    )
+                )
+            target_artifact_bundle.date_created = timezone.now()
+
         with atomic_transaction(
             using=(
                 router.db_for_write(ArtifactBundle),
@@ -155,36 +175,29 @@ def _sync_artifact_bundle(source_artifact_bundle: ArtifactBundle, target_org: Or
                 router.db_for_write(ReleaseArtifactBundle),
             )
         ):
-            file = source_artifact_bundle.file
-            if source_artifact_bundle.storage_path is not None:
-                file = File.objects.create(
-                    name="artifact-bundle.zip",
-                    type="artifact.bundle",
-                    headers={"Content-Type": source_artifact_bundle.get_content_type()},
-                )
-                with source_artifact_bundle.get_file() as contents:
-                    file.putfile(contents)
-            assert file is not None
-            blobs = file.blobs.all()
-            for blob in blobs:
-                FileBlobOwner.objects.get_or_create(
-                    organization_id=target_org.id,
-                    blob_id=blob.id,
-                )
+            if target_artifact_bundle.storage_path is None:
+                if source_artifact_bundle.storage_path is None:
+                    file = source_artifact_bundle.file
+                    assert file is not None
+                else:
+                    file = File.objects.create(
+                        name="artifact-bundle.zip",
+                        type="artifact.bundle",
+                        headers={"Content-Type": source_artifact_bundle.get_content_type()},
+                    )
+                    with source_artifact_bundle.get_file() as contents:
+                        file.putfile(contents)
+                for blob in file.blobs.all():
+                    FileBlobOwner.objects.get_or_create(
+                        organization_id=target_org.id, blob_id=blob.id
+                    )
+                target_artifact_bundle.file = file
 
-            target_artifact_bundle = ArtifactBundle.objects.create(
-                organization_id=target_org.id,
-                bundle_id=source_artifact_bundle.bundle_id,
-                artifact_count=source_artifact_bundle.artifact_count,
-                date_last_modified=source_artifact_bundle.date_last_modified,
-                date_uploaded=source_artifact_bundle.date_uploaded,
-                file=file,
-                indexing_state=source_artifact_bundle.indexing_state,
-            )
-
+            target_artifact_bundle.save()
             _sync_project_artifact_bundle(source_artifact_bundle, target_artifact_bundle)
             _sync_release_artifact_bundle(source_artifact_bundle, target_artifact_bundle)
     except Exception as e:
+        target_artifact_bundle.delete_objectstore_file_on_commit()
         sentry_sdk.capture_exception(e)
 
 
