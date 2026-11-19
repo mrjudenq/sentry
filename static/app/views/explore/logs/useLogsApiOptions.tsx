@@ -7,6 +7,7 @@ import {DiscoverDatasets} from 'sentry/utils/discover/types';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useMaxPickableDays} from 'sentry/utils/useMaxPickableDays';
 import {useOrganization} from 'sentry/utils/useOrganization';
+import {useExploreQuerySpeed} from 'sentry/views/explore/hooks/useExploreQuerySpeed';
 import {SAMPLING_MODE} from 'sentry/views/explore/hooks/useProgressiveQuery';
 import {
   useQueryParamsCursor,
@@ -35,9 +36,11 @@ import {useLogsQueryTruncate} from './useLogsQueryTruncate';
 const LOGS_DATA_CATEGORIES = [DataCategory.LOG_BYTE] as const;
 
 function getSamplingMode({
+  faster,
   highAccuracy,
   highFidelity,
 }: {
+  faster?: boolean;
   highAccuracy?: boolean;
   highFidelity?: boolean;
 }) {
@@ -47,6 +50,10 @@ function getSamplingMode({
 
   if (highFidelity) {
     return SAMPLING_MODE.FLEX_TIME;
+  }
+
+  if (faster) {
+    return SAMPLING_MODE.LOW_PRIORITY;
   }
 
   return SAMPLING_MODE.NORMAL;
@@ -79,6 +86,7 @@ function useLogsApiOptions({
   const groupBys = useQueryParamsGroupBys();
   const [caseInsensitive] = useCaseInsensitivity();
   const truncate = useLogsQueryTruncate();
+  const {speed} = useExploreQuerySpeed();
 
   const search = baseSearch ? _search.copy() : _search;
   if (baseSearch) {
@@ -125,7 +133,11 @@ function useLogsApiOptions({
     orderby,
     per_page: limit ? limit : undefined,
     referrer,
-    sampling: getSamplingMode({highAccuracy, highFidelity}),
+    sampling: getSamplingMode({
+      faster: speed === 'faster',
+      highAccuracy,
+      highFidelity,
+    }),
     caseInsensitive: caseInsensitive ? '1' : undefined,
     truncate,
   };
