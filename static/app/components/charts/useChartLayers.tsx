@@ -72,11 +72,12 @@ export function useChartLayers({
           }))
         : []),
       ...(areFlagsShown
-        ? (flagLog ?? []).map(({id, createdAt, flag}): AnnotationItem => ({
+        ? (flagLog ?? []).map(({id, action, createdAt, flag}): AnnotationItem => ({
             id: `flag:${id}`,
             kind: 'flag',
             start: new Date(createdAt).getTime(),
             title: flag,
+            action,
           }))
         : []),
     ];
