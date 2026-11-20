@@ -77,10 +77,11 @@ describe('useAnnotationMarkers', () => {
       children: [
         {type: 'line', shape: {x1: 120, y1: 10, x2: 120, y2: 210}},
         {type: 'circle', shape: {cx: 120, cy: 10}},
+        {type: 'rect'},
       ],
     });
     expect(markers[1]).toMatchObject({
-      children: [{shape: {x1: 300}}, {shape: {cx: 300}}],
+      children: [{shape: {x1: 300}}, {shape: {cx: 300}}, {type: 'rect'}],
     });
   });
 
@@ -94,6 +95,7 @@ describe('useAnnotationMarkers', () => {
         {type: 'line', shape: {x1: 120, y1: 10, x2: 300, y2: 10}},
         {type: 'line', shape: {x1: 120, x2: 120}},
         {type: 'circle'},
+        {type: 'rect'},
       ],
     });
   });
@@ -102,7 +104,7 @@ describe('useAnnotationMarkers', () => {
     const [ongoing] = renderMarkers([change('ongoing', 2 * MINUTE, 'high', 'ongoing')]);
 
     expect(ongoing).toMatchObject({
-      children: [{shape: {x1: 120, x2: 600}}, {}, {}],
+      children: [{shape: {x1: 120, x2: 600}}, {}, {}, {}],
     });
   });
 
@@ -124,7 +126,7 @@ describe('useAnnotationMarkers', () => {
     ]);
 
     expect(merged).toMatchObject({
-      children: [{shape: {x1: 120, x2: 360}}, {}, {}],
+      children: [{shape: {x1: 120, x2: 360}}, {}, {}, {}],
     });
   });
 });
